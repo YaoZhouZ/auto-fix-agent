@@ -1,0 +1,57 @@
+export type BugStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'PR_READY'
+  | 'FAILED'
+  | 'RESOLVED'
+  | 'CANCELED';
+
+export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELED';
+
+export type AgentRun = {
+  id: string;
+  bugId: string;
+  status: AgentRunStatus;
+  workspacePath: string;
+  branchName: string;
+  prompt: string;
+  logs: string;
+  changedFiles: unknown;
+  errorMessage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+export type Bug = {
+  id: string;
+  title: string;
+  description: string;
+  reproduceSteps: string;
+  expectedResult: string;
+  actualResult: string;
+  environment: string;
+  projectKey: string;
+  repoUrl: string;
+  targetBranch: string;
+  status: BugStatus;
+  retryCount: number;
+  maxRetries: number;
+  prUrl: string | null;
+  agentSummary: string | null;
+  createdAt: string;
+  updatedAt: string;
+  runs?: AgentRun[];
+};
+
+export type CreateBugPayload = {
+  title: string;
+  description: string;
+  reproduceSteps: string;
+  expectedResult: string;
+  actualResult: string;
+  environment: string;
+  projectKey: string;
+  repoUrl: string;
+  targetBranch: string;
+  maxRetries: number;
+};

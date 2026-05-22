@@ -1,23 +1,44 @@
 <script setup lang="ts">
-const phases = [
-  '提交 Bug',
-  'Agent 修复',
-  '验证结果',
-  '创建 PR',
-];
+import MessageBanner from './features/bugs/components/MessageBanner.vue';
+import BugWorkspaceLayout from './features/bugs/components/BugWorkspaceLayout.vue';
+import { useBugWorkspace } from './features/bugs/composables/useBugWorkspace';
+import BugCreatePage from './features/bugs/pages/BugCreatePage.vue';
+import BugDetailPage from './features/bugs/pages/BugDetailPage.vue';
+import BugListPage from './features/bugs/pages/BugListPage.vue';
+
+const bugWorkspace = useBugWorkspace();
 </script>
 
 <template>
-  <main class="app-shell">
-    <section class="hero-card">
-      <p class="eyebrow">AutoFix Agent</p>
-      <h1>自动化缺陷修复平台</h1>
-      <p class="description">
-        记录测试反馈的 Bug，编排 Codex CLI 自动修复，并在验证通过后交付 Pull Request。
-      </p>
-      <div class="phase-list">
-        <span v-for="phase in phases" :key="phase">{{ phase }}</span>
-      </div>
-    </section>
-  </main>
+  <BugWorkspaceLayout :current-view="bugWorkspace.currentView.value" @navigate="bugWorkspace.navigateTo">
+    <div class="grid gap-4">
+      <MessageBanner v-if="bugWorkspace.errorMessage.value" :message="bugWorkspace.errorMessage.value" tone="error" />
+      <MessageBanner v-if="bugWorkspace.successMessage.value" :message="bugWorkspace.successMessage.value" tone="success" />
+
+      <BugListPage
+        v-if="bugWorkspace.currentView.value === 'list'"
+        :bugs="bugWorkspace.bugs.value"
+        :is-loading="bugWorkspace.isLoading.value"
+        @navigate="bugWorkspace.navigateTo"
+      />
+
+      <BugCreatePage
+        v-else-if="bugWorkspace.currentView.value === 'create'"
+        :form="bugWorkspace.form"
+        :is-submitting="bugWorkspace.isSubmitting.value"
+        @navigate="bugWorkspace.navigateTo"
+        @reset="bugWorkspace.resetForm"
+        @submit="bugWorkspace.submitBug"
+      />
+
+      <BugDetailPage
+        v-else
+        :bug="bugWorkspace.selectedBug.value"
+        :is-loading="bugWorkspace.isLoading.value"
+        :is-submitting="bugWorkspace.isSubmitting.value"
+        @navigate="bugWorkspace.navigateTo"
+        @resolve="bugWorkspace.markResolved"
+      />
+    </div>
+  </BugWorkspaceLayout>
 </template>

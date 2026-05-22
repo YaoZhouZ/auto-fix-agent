@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import type { CreateBugPayload } from '../../../types/bugs';
+
+defineProps<{
+  form: CreateBugPayload;
+  isSubmitting: boolean;
+}>();
+
+const emit = defineEmits<{
+  submit: [];
+  reset: [];
+  navigate: [hash: string];
+}>();
+</script>
+
+<template>
+  <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+      <div>
+        <h1 class="text-xl text-slate-900 font-semibold">提交 Bug</h1>
+        <p class="mt-1 text-sm text-slate-500">补充缺陷现象、复现步骤和目标仓库信息。</p>
+      </div>
+      <button
+        class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
+        type="button"
+        @click="emit('navigate', '#/bugs')"
+      >
+        返回列表
+      </button>
+    </div>
+
+    <form class="grid gap-6 p-6" @submit.prevent="emit('submit')">
+      <div class="grid gap-2">
+        <label class="text-sm text-slate-700 font-medium" for="bug-title">标题</label>
+        <input id="bug-title" v-model.trim="form.title" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="例如：登录按钮点击后无响应" />
+      </div>
+
+      <div class="grid gap-2">
+        <label class="text-sm text-slate-700 font-medium" for="bug-description">缺陷描述</label>
+        <textarea id="bug-description" v-model.trim="form.description" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="描述缺陷现象" />
+      </div>
+
+      <div class="grid gap-2">
+        <label class="text-sm text-slate-700 font-medium" for="bug-steps">复现步骤</label>
+        <textarea id="bug-steps" v-model.trim="form.reproduceSteps" class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="1. 打开页面&#10;2. 点击按钮" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+        <div class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-expected">期望结果</label>
+          <textarea id="bug-expected" v-model.trim="form.expectedResult" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        </div>
+        <div class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-actual">实际结果</label>
+          <textarea id="bug-actual" v-model.trim="form.actualResult" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
+        <div class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-project">项目标识</label>
+          <input id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        </div>
+        <div class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-branch">目标分支</label>
+          <input id="bug-branch" v-model.trim="form.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        </div>
+        <div class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-retries">最大重试</label>
+          <input id="bug-retries" v-model.number="form.maxRetries" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" type="number" min="1" max="10" required />
+        </div>
+      </div>
+
+      <div class="grid gap-2">
+        <label class="text-sm text-slate-700 font-medium" for="bug-repo">目标仓库</label>
+        <input id="bug-repo" v-model.trim="form.repoUrl" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="git@github.com:org/repo.git 或 https://..." />
+      </div>
+
+      <div class="grid gap-2">
+        <label class="text-sm text-slate-700 font-medium" for="bug-env">环境</label>
+        <input id="bug-env" v-model.trim="form.environment" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="Chrome / macOS / Node 版本等" />
+      </div>
+
+      <div class="flex justify-end gap-3 border-t border-slate-200 pt-5">
+        <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="emit('reset')">
+          重置
+        </button>
+        <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="isSubmitting">
+          {{ isSubmitting ? '提交中...' : '提交 Bug' }}
+        </button>
+      </div>
+    </form>
+  </section>
+</template>

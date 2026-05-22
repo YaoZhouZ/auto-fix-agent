@@ -2,13 +2,13 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 2：Bug CRUD API 阶段，已具备 Bug 创建、列表、详情、更新和解决状态流转能力。
+当前代码处于 Phase 3：前端 Bug 管理页面阶段，已具备 Bug 列表、创建、详情展示和状态操作页面。
 
 ## 技术栈
 
 - 包管理器：pnpm workspace
 - 后端：NestJS
-- 前端：Vue 3 + Vite
+- 前端：Vue 3 + Vite + UnoCSS
 - 数据库：Prisma + SQLite
 
 ## 目录结构
@@ -120,6 +120,26 @@ pnpm build:web
 - 增加 DTO 校验和非法字段拦截。
 - 限制 `RESOLVED`、`PROCESSING`、`CANCELED` 等状态下的非法更新。
 
+## Phase 3 交付内容
+
+- 实现 B 端风格前端工作台布局。
+- 接入 UnoCSS，页面样式改为原子类方式编写。
+- 按 `api/`、`types/`、`features/bugs/` 重组前端目录。
+- 通过 `composables/useBugWorkspace` 承载页面逻辑，页面组件专注模板展示。
+- 实现 Bug 列表页，展示状态、项目、分支和创建时间。
+- 实现 Bug 创建页，提交完整缺陷字段。
+- 实现 Bug 详情页，展示复现步骤、期望/实际结果、仓库、环境和 PR 链接。
+- 接入后端 Bug API，并支持详情页标记解决。
+- 使用 hash 路由保证页面刷新后仍能回到当前视图。
+
+## 前端代码组织
+
+- API 请求统一放在 `apps/web/src/api`。
+- 业务类型统一放在 `apps/web/src/types`。
+- Bug 业务模块统一放在 `apps/web/src/features/bugs`。
+- 页面逻辑优先放在 `composables`，页面和组件只保留必要模板绑定。
+- 样式优先使用 UnoCSS 原子类，不再维护大块全局业务 CSS。
+
 ## 后续计划
 
-下一阶段进入 Phase 3：前端 Bug 管理页面，重点实现 Bug 列表、创建和详情页，并接入后端 API。
+下一阶段进入 Phase 4：Agent 任务状态与 Mock Runner，重点打通异步任务、状态流转和执行日志。
