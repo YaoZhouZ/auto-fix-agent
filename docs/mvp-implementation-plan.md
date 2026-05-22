@@ -44,6 +44,12 @@ MVP 阶段优先使用轻量验证：
 
 ## 3. Phase 0：项目初始化
 
+**当前进度：已完成。**
+
+完成时间：2026-05-22。
+
+完成说明：已建立 pnpm monorepo，包含 `apps/server` NestJS 后端、`apps/web` Vue 3 + Vite 前端、根 README、`.gitignore` 和本地 Git 仓库初始化。已验证依赖安装、前后端构建、后端健康检查和前端启动。
+
 ### 目标
 
 建立可运行的 Monorepo 骨架，统一后续开发目录和命令。
@@ -71,6 +77,12 @@ MVP 阶段优先使用轻量验证：
 - 可作为后续所有阶段的主干基线。
 
 ## 4. Phase 1：后端基础与数据库模型
+
+**当前进度：已完成。**
+
+完成时间：2026-05-22。
+
+完成说明：已接入 Prisma + SQLite，定义 `Bug`、`AgentRun`、`BugStatus`、`AgentRunStatus`，生成并应用初始迁移，增加全局 `PrismaService`，健康检查接口会校验数据库连通性，并增加统一异常返回格式。
 
 ### 目标
 

@@ -2,14 +2,14 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 0：项目初始化阶段，只包含可运行的 monorepo 骨架。
+当前代码处于 Phase 1：后端基础与数据库模型阶段，已具备 NestJS 服务、Prisma Client 注入和 SQLite 数据模型。
 
 ## 技术栈
 
 - 包管理器：pnpm workspace
 - 后端：NestJS
 - 前端：Vue 3 + Vite
-- 数据库：后续 Phase 接入 Prisma + SQLite
+- 数据库：Prisma + SQLite
 
 ## 目录结构
 
@@ -38,13 +38,20 @@ AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试
 pnpm install
 ```
 
+初始化数据库：
+
+```bash
+cp apps/server/.env.example apps/server/.env
+pnpm --filter @autofix/server prisma:migrate --name init
+```
+
 启动后端：
 
 ```bash
 pnpm dev:server
 ```
 
-后端默认监听 `http://localhost:3000`。如需修改监听地址，可设置 `HOST` 和 `PORT` 环境变量。
+后端启动时会读取 `apps/server/.env`。后端默认监听 `http://localhost:3000`，如需修改监听地址，可设置 `HOST` 和 `PORT` 环境变量。
 
 健康检查地址：
 
@@ -94,6 +101,15 @@ pnpm build:web
 - 根目录 `.gitignore`。
 - 基础启动和构建说明。
 
+## Phase 1 交付内容
+
+- 接入 Prisma 和 SQLite。
+- 定义 `Bug`、`AgentRun`、`BugStatus`、`AgentRunStatus` 数据模型。
+- 增加初始数据库迁移。
+- 增加全局 `PrismaService` 注入能力。
+- 健康检查接口验证数据库连通性。
+- 增加统一 API 异常返回格式。
+
 ## 后续计划
 
-下一阶段进入 Phase 1：后端基础与数据库模型，重点接入 Prisma、SQLite、Bug 与 AgentRun 数据模型，以及统一异常返回格式。
+下一阶段进入 Phase 2：Bug CRUD API，重点实现 Bug 创建、列表、详情、更新和解决状态流转。

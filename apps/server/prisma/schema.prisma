@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum BugStatus {
+  PENDING
+  PROCESSING
+  PR_READY
+  FAILED
+  RESOLVED
+  CANCELED
+}
+
+enum AgentRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+  CANCELED
+}
+
+model Bug {
+  id              String     @id @default(uuid())
+  title           String
+  description     String
+  reproduceSteps  String
+  expectedResult  String
+  actualResult    String
+  environment     String
+  projectKey      String
+  repoUrl         String
+  targetBranch    String
+  status          BugStatus  @default(PENDING)
+  retryCount      Int        @default(0)
+  maxRetries      Int        @default(3)
+  prUrl           String?
+  agentSummary    String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  runs            AgentRun[]
+
+  @@index([status])
+  @@index([projectKey])
+  @@index([createdAt])
+}
+
+model AgentRun {
+  id            String         @id @default(uuid())
+  bugId         String
+  bug           Bug            @relation(fields: [bugId], references: [id], onDelete: Cascade)
+  status        AgentRunStatus @default(RUNNING)
+  workspacePath String
+  branchName    String
+  prompt        String
+  logs          String         @default("")
+  changedFiles  Json?
+  errorMessage  String?
+  startedAt     DateTime       @default(now())
+  finishedAt    DateTime?
+
+  @@index([bugId])
+  @@index([status])
+  @@index([startedAt])
+}
