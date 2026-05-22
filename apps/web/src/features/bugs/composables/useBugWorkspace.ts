@@ -1,8 +1,16 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { createBug, getBug, listBugs, resolveBug, startAgent } from '../../../api/bugs';
+import { createBug, createBugEventSource, getBug, listBugs, resolveBug, startAgent } from '../../../api/bugs';
 import type { Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail';
+
+type AgentSseEvent = {
+  type: 'snapshot' | 'run-created' | 'log' | 'status' | 'finished';
+  bugId: string;
+  runId?: string;
+  message?: string;
+  status?: string;
+};
 
 const defaultForm: CreateBugPayload = {
   title: '',
@@ -26,7 +34,7 @@ export function useBugWorkspace() {
   const errorMessage = ref('');
   const successMessage = ref('');
   const form = reactive<CreateBugPayload>({ ...defaultForm });
-  let pollingTimer: number | undefined;
+  let eventSource: EventSource | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
     if (route.value === '#/bugs/new') {
@@ -61,7 +69,7 @@ export function useBugWorkspace() {
 
   onUnmounted(() => {
     window.removeEventListener('hashchange', handleRouteChange);
-    stopPolling();
+    closeEventSource();
   });
 
   function navigateTo(hash: string) {
@@ -95,7 +103,7 @@ export function useBugWorkspace() {
     try {
       selectedBug.value = await resolveBug(selectedBug.value.id);
       successMessage.value = 'Bug 已标记为解决';
-      stopPolling();
+      closeEventSource();
     } catch (error) {
       setError(error);
     } finally {
@@ -115,7 +123,6 @@ export function useBugWorkspace() {
       await startAgent(selectedBug.value.id, { mockResult });
       successMessage.value = mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动';
       await loadBugDetail(selectedBug.value.id, false);
-      startPolling();
     } catch (error) {
       setError(error);
     } finally {
@@ -134,7 +141,7 @@ export function useBugWorkspace() {
 
   async function loadCurrentView() {
     clearMessages();
-    stopPolling();
+    closeEventSource();
 
     if (currentView.value === 'detail') {
       await loadBugDetail(selectedBugId.value);
@@ -172,15 +179,16 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await getBug(id);
+
       if (selectedBug.value.status === 'PROCESSING') {
-        startPolling();
+        ensureEventSource(id);
       } else {
-        stopPolling();
+        closeEventSource();
       }
     } catch (error) {
       selectedBug.value = null;
       setError(error);
-      stopPolling();
+      closeEventSource();
     } finally {
       if (showLoading) {
         isLoading.value = false;
@@ -188,28 +196,48 @@ export function useBugWorkspace() {
     }
   }
 
-  function startPolling() {
-    if (pollingTimer || !selectedBug.value) {
+  function ensureEventSource(id: string) {
+    if (eventSource) {
       return;
     }
 
-    pollingTimer = window.setInterval(() => {
-      if (!selectedBug.value) {
-        stopPolling();
+    eventSource = createBugEventSource(id);
+
+    eventSource.onmessage = (message) => {
+      const event = parseAgentEvent(message.data);
+      if (!event || event.bugId !== id) {
         return;
       }
 
-      void loadBugDetail(selectedBug.value.id, false);
-    }, 1200);
+      void loadBugDetail(id, false);
+
+      if (event.type === 'finished') {
+        closeEventSource();
+      }
+    };
+
+    eventSource.onerror = () => {
+      if (selectedBug.value?.status !== 'PROCESSING') {
+        closeEventSource();
+      }
+    };
   }
 
-  function stopPolling() {
-    if (!pollingTimer) {
+  function closeEventSource() {
+    if (!eventSource) {
       return;
     }
 
-    window.clearInterval(pollingTimer);
-    pollingTimer = undefined;
+    eventSource.close();
+    eventSource = undefined;
+  }
+
+  function parseAgentEvent(data: string) {
+    try {
+      return JSON.parse(data) as AgentSseEvent;
+    } catch {
+      return null;
+    }
   }
 
   function clearMessages() {

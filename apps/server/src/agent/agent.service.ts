@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AgentRunStatus, BugStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AgentEventsService } from './agent-events.service';
 import { MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
 
 const MOCK_STEPS = [
@@ -13,7 +14,10 @@ const MOCK_STEPS = [
 
 @Injectable()
 export class AgentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly agentEvents: AgentEventsService,
+  ) {}
 
   async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
     const bug = await this.prisma.bug.findUnique({ where: { id: bugId } });
@@ -52,6 +56,14 @@ export class AgentService {
       },
     });
 
+    this.agentEvents.emit({
+      type: 'run-created',
+      bugId: bug.id,
+      runId: run.id,
+      status: AgentRunStatus.RUNNING,
+      message: 'Mock Agent 任务已创建',
+    });
+
     void this.runMockAgent(bug.id, run.id, startAgentDto.mockResult ?? 'SUCCESS');
 
     return run;
@@ -64,11 +76,15 @@ export class AgentService {
     });
   }
 
+  observeEvents(bugId: string) {
+    return this.agentEvents.observe(bugId);
+  }
+
   private async runMockAgent(bugId: string, runId: string, mockResult: MockAgentResult) {
     try {
       for (const step of MOCK_STEPS) {
         await this.sleep(700);
-        await this.appendRunLog(runId, step);
+        await this.appendRunLog(runId, bugId, step);
       }
 
       if (mockResult === 'FAILED') {
@@ -86,7 +102,7 @@ export class AgentService {
   private async completeRun(bugId: string, runId: string) {
     const summary = 'Mock Agent 已完成缺陷分析、代码修复和验证。';
 
-    await this.appendRunLog(runId, summary);
+    await this.appendRunLog(runId, bugId, summary);
     await this.prisma.agentRun.update({
       where: { id: runId },
       data: {
@@ -103,10 +119,26 @@ export class AgentService {
         agentSummary: summary,
       },
     });
+
+    this.agentEvents.emit({
+      type: 'status',
+      bugId,
+      runId,
+      status: BugStatus.PR_READY,
+      message: summary,
+    });
+
+    this.agentEvents.emit({
+      type: 'finished',
+      bugId,
+      runId,
+      status: AgentRunStatus.SUCCESS,
+      message: summary,
+    });
   }
 
   private async failRun(bugId: string, runId: string, message: string) {
-    await this.appendRunLog(runId, message);
+    await this.appendRunLog(runId, bugId, message);
     await this.prisma.agentRun.update({
       where: { id: runId },
       data: {
@@ -122,20 +154,45 @@ export class AgentService {
         agentSummary: message,
       },
     });
+
+    this.agentEvents.emit({
+      type: 'status',
+      bugId,
+      runId,
+      status: BugStatus.FAILED,
+      message,
+    });
+
+    this.agentEvents.emit({
+      type: 'finished',
+      bugId,
+      runId,
+      status: AgentRunStatus.FAILED,
+      message,
+    });
   }
 
-  private async appendRunLog(runId: string, message: string) {
+  private async appendRunLog(runId: string, bugId: string, message: string) {
     const run = await this.prisma.agentRun.findUnique({ where: { id: runId } });
 
     if (!run) {
       return;
     }
 
+    const logLine = this.formatLog(message);
+
     await this.prisma.agentRun.update({
       where: { id: runId },
       data: {
-        logs: `${run.logs}${this.formatLog(message)}`,
+        logs: `${run.logs}${logLine}`,
       },
+    });
+
+    this.agentEvents.emit({
+      type: 'log',
+      bugId,
+      runId,
+      message: logLine,
     });
   }
 

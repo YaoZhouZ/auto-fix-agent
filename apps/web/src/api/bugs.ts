@@ -29,3 +29,6 @@ export function startAgent(id: string, payload: StartAgentPayload = {}) {
   });
 }
 
+export function createBugEventSource(id: string) {
+  return new EventSource(`/api/bugs/${id}/events`);
+}

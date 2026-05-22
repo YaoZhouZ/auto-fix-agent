@@ -216,6 +216,13 @@ MVP 阶段优先使用轻量验证：
 
 ## 8. Phase 5：SSE 实时日志
 
+**当前进度：已完成。**
+
+完成时间：2026-05-22。
+
+完成说明：已实现 `GET /api/bugs/:id/events` SSE 事件接口，新增 `AgentEventsService` 管理订阅并在 Mock Agent 创建、日志追加、状态完成时广播事件。前端详情页已使用 `EventSource` 订阅事件，替代 Phase 4 轮询刷新；任务完成后自动关闭 SSE 连接，页面刷新后仍可通过历史 `AgentRun.logs` 查看日志。已通过本地 curl 订阅 SSE 并触发 Mock Agent 验证实时事件流。
+
+
 ### 目标
 
 让用户在 Bug 详情页实时看到 Agent 执行过程。

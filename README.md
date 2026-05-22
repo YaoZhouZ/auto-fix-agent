@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 4：Agent 任务状态与 Mock Runner 阶段，已具备手动触发 Mock Agent、异步状态流转和执行日志展示能力。
+当前代码处于 Phase 5：SSE 实时日志阶段，已具备 Mock Agent 执行事件推送和详情页实时日志刷新能力。
 
 ## 技术栈
 
@@ -142,6 +142,14 @@ pnpm build:web
 - Mock 失败后更新为 `FAILED`，并保存错误信息。
 - 前端详情页支持启动成功/失败 Mock Agent，并轮询展示执行日志。
 
+## Phase 5 交付内容
+
+- 实现 `GET /api/bugs/:id/events` SSE 事件接口。
+- 增加 `AgentEventsService`，在 Mock Agent 创建、日志追加、状态完成时广播事件。
+- 前端详情页使用 `EventSource` 订阅执行事件。
+- 移除 Phase 4 轮询刷新，任务完成后自动关闭 SSE 连接。
+- 详情页继续通过历史 `AgentRun.logs` 支持刷新后查看日志。
+
 ## 前端代码组织
 
 - API 请求统一放在 `apps/web/src/api`。
@@ -152,4 +160,4 @@ pnpm build:web
 
 ## 后续计划
 
-下一阶段进入 Phase 5：SSE 实时日志，重点把当前轮询日志升级为后端事件推送。
+下一阶段进入 Phase 6：项目配置与工作区准备，重点接入项目配置和 Git 工作区隔离。

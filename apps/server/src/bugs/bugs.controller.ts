@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, MessageEvent, Param, Patch, Post, Sse } from '@nestjs/common';
+import { Observable, map, merge, of } from 'rxjs';
 import { AgentService } from '../agent/agent.service';
 import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
@@ -20,6 +21,20 @@ export class BugsController {
   @Get()
   findAll() {
     return this.bugsService.findAll();
+  }
+
+  @Sse(':id/events')
+  observeEvents(@Param('id') id: string): Observable<MessageEvent> {
+    const snapshot$ = of(null).pipe(
+      map(() => ({
+        data: {
+          type: 'snapshot',
+          bugId: id,
+        },
+      })),
+    );
+
+    return merge(snapshot$, this.agentService.observeEvents(id).pipe(map((event) => ({ data: event }))));
   }
 
   @Get(':id')
