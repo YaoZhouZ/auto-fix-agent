@@ -1,0 +1,19 @@
+{
+  "name": "autofix-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A lightweight platform that orchestrates Codex CLI to fix reported bugs automatically.",
+  "packageManager": "pnpm@10.4.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:server": "pnpm --filter @autofix/server dev",
+    "dev:web": "pnpm --filter @autofix/web dev",
+    "build": "pnpm -r build",
+    "build:server": "pnpm --filter @autofix/server build",
+    "build:web": "pnpm --filter @autofix/web build"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  }
+}
