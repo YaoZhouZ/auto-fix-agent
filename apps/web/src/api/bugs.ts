@@ -1,4 +1,4 @@
-import type { Bug, CreateBugPayload } from '../types/bugs';
+import type { AgentRun, Bug, CreateBugPayload, StartAgentPayload } from '../types/bugs';
 import { request } from './http';
 
 export function listBugs() {
@@ -21,3 +21,11 @@ export function resolveBug(id: string) {
     method: 'POST',
   });
 }
+
+export function startAgent(id: string, payload: StartAgentPayload = {}) {
+  return request<AgentRun>(`/bugs/${id}/start-agent`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+

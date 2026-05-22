@@ -55,3 +55,9 @@ export type CreateBugPayload = {
   targetBranch: string;
   maxRetries: number;
 };
+
+export type MockAgentResult = 'SUCCESS' | 'FAILED';
+
+export type StartAgentPayload = {
+  mockResult?: MockAgentResult;
+};

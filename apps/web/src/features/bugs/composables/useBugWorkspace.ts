@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { createBug, getBug, listBugs, resolveBug } from '../../../api/bugs';
-import type { Bug, CreateBugPayload } from '../../../types/bugs';
+import { createBug, getBug, listBugs, resolveBug, startAgent } from '../../../api/bugs';
+import type { Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail';
 
@@ -26,6 +26,7 @@ export function useBugWorkspace() {
   const errorMessage = ref('');
   const successMessage = ref('');
   const form = reactive<CreateBugPayload>({ ...defaultForm });
+  let pollingTimer: number | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
     if (route.value === '#/bugs/new') {
@@ -60,6 +61,7 @@ export function useBugWorkspace() {
 
   onUnmounted(() => {
     window.removeEventListener('hashchange', handleRouteChange);
+    stopPolling();
   });
 
   function navigateTo(hash: string) {
@@ -93,6 +95,27 @@ export function useBugWorkspace() {
     try {
       selectedBug.value = await resolveBug(selectedBug.value.id);
       successMessage.value = 'Bug 已标记为解决';
+      stopPolling();
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function startMockAgent(mockResult: MockAgentResult) {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      await startAgent(selectedBug.value.id, { mockResult });
+      successMessage.value = mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动';
+      await loadBugDetail(selectedBug.value.id, false);
+      startPolling();
     } catch (error) {
       setError(error);
     } finally {
@@ -111,6 +134,7 @@ export function useBugWorkspace() {
 
   async function loadCurrentView() {
     clearMessages();
+    stopPolling();
 
     if (currentView.value === 'detail') {
       await loadBugDetail(selectedBugId.value);
@@ -136,22 +160,56 @@ export function useBugWorkspace() {
     }
   }
 
-  async function loadBugDetail(id: string) {
+  async function loadBugDetail(id: string, showLoading = true) {
     if (!id) {
       navigateTo('#/bugs');
       return;
     }
 
-    isLoading.value = true;
+    if (showLoading) {
+      isLoading.value = true;
+    }
 
     try {
       selectedBug.value = await getBug(id);
+      if (selectedBug.value.status === 'PROCESSING') {
+        startPolling();
+      } else {
+        stopPolling();
+      }
     } catch (error) {
       selectedBug.value = null;
       setError(error);
+      stopPolling();
     } finally {
-      isLoading.value = false;
+      if (showLoading) {
+        isLoading.value = false;
+      }
     }
+  }
+
+  function startPolling() {
+    if (pollingTimer || !selectedBug.value) {
+      return;
+    }
+
+    pollingTimer = window.setInterval(() => {
+      if (!selectedBug.value) {
+        stopPolling();
+        return;
+      }
+
+      void loadBugDetail(selectedBug.value.id, false);
+    }, 1200);
+  }
+
+  function stopPolling() {
+    if (!pollingTimer) {
+      return;
+    }
+
+    window.clearInterval(pollingTimer);
+    pollingTimer = undefined;
   }
 
   function clearMessages() {
@@ -175,6 +233,7 @@ export function useBugWorkspace() {
     navigateTo,
     submitBug,
     markResolved,
+    startMockAgent,
     resetForm,
   };
 }

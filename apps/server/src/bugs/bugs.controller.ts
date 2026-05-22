@@ -1,11 +1,16 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { AgentService } from '../agent/agent.service';
+import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 
 @Controller('bugs')
 export class BugsController {
-  constructor(private readonly bugsService: BugsService) {}
+  constructor(
+    private readonly bugsService: BugsService,
+    private readonly agentService: AgentService,
+  ) {}
 
   @Post()
   create(@Body() createBugDto: CreateBugDto) {
@@ -25,6 +30,16 @@ export class BugsController {
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateBugDto: UpdateBugDto) {
     return this.bugsService.update(id, updateBugDto);
+  }
+
+  @Post(':id/start-agent')
+  startAgent(@Param('id') id: string, @Body() startAgentDto: StartAgentDto) {
+    return this.agentService.startMockRun(id, startAgentDto);
+  }
+
+  @Get(':id/runs')
+  findRuns(@Param('id') id: string) {
+    return this.agentService.findRuns(id);
   }
 
   @Post(':id/resolve')

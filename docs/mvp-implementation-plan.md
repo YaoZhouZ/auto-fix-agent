@@ -180,6 +180,13 @@ MVP 阶段优先使用轻量验证：
 
 ## 7. Phase 4：Agent 任务状态与 Mock Runner
 
+**当前进度：已完成。**
+
+完成时间：2026-05-22。
+
+完成说明：已实现 `AgentService` 和 Mock Runner，支持 `POST /api/bugs/:id/start-agent` 手动触发异步任务，成功路径会将 Bug 从 `PROCESSING` 更新为 `PR_READY` 并写入模拟 PR 链接，失败路径会更新为 `FAILED` 并保存错误信息。AgentRun 会保存 prompt、日志、工作区路径、分支名和执行结果。前端详情页已支持启动成功/失败 Mock Agent，并通过轮询展示执行日志。已验证成功和失败状态流转闭环。
+
+
 ### 目标
 
 在不接真实 Codex CLI 的情况下，先跑通后台异步任务、状态流转和日志展示。
