@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 1：后端基础与数据库模型阶段，已具备 NestJS 服务、Prisma Client 注入和 SQLite 数据模型。
+当前代码处于 Phase 2：Bug CRUD API 阶段，已具备 Bug 创建、列表、详情、更新和解决状态流转能力。
 
 ## 技术栈
 
@@ -110,6 +110,16 @@ pnpm build:web
 - 健康检查接口验证数据库连通性。
 - 增加统一 API 异常返回格式。
 
+## Phase 2 交付内容
+
+- 实现 `POST /api/bugs` 创建 Bug。
+- 实现 `GET /api/bugs` 查询 Bug 列表。
+- 实现 `GET /api/bugs/:id` 查询 Bug 详情和历史运行记录。
+- 实现 `PATCH /api/bugs/:id` 更新 Bug 基础信息。
+- 实现 `POST /api/bugs/:id/resolve` 标记 Bug 为 `RESOLVED`。
+- 增加 DTO 校验和非法字段拦截。
+- 限制 `RESOLVED`、`PROCESSING`、`CANCELED` 等状态下的非法更新。
+
 ## 后续计划
 
-下一阶段进入 Phase 2：Bug CRUD API，重点实现 Bug 创建、列表、详情、更新和解决状态流转。
+下一阶段进入 Phase 3：前端 Bug 管理页面，重点实现 Bug 列表、创建和详情页，并接入后端 API。
