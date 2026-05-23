@@ -48,8 +48,9 @@ export function startAgent(id: string, payload: StartAgentPayload = {}) {
   });
 }
 
-export function createBugEventSource(id: string) {
-  return new EventSource(`/api/bugs/${id}/events`);
+export function createBugEventSource(id: string, token: string) {
+  const query = token ? `?access_token=${encodeURIComponent(token)}` : '';
+  return new EventSource(`/api/bugs/${id}/events${query}`);
 }
 
 export function acceptQa(id: string) {

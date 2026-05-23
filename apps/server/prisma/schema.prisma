@@ -30,6 +30,12 @@ enum QaStatus {
   REJECTED
 }
 
+enum UserRole {
+  ADMIN
+  TESTER
+  DEVELOPER
+}
+
 model Bug {
   id              String     @id @default(uuid())
   title           String
@@ -78,4 +84,18 @@ model AgentRun {
   @@index([bugId])
   @@index([status])
   @@index([startedAt])
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  role         UserRole @default(TESTER)
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([role])
+  @@index([enabled])
 }

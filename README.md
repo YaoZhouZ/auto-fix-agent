@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 15：MVP 收口与演示用例阶段，已补齐快速启动、演示仓库脚本、端到端演示指南、常见失败排查、Prompt 模板说明和基础日志脱敏。
+当前代码进入产品体验改造 PX-0：轻量用户体系与登录阶段，已新增默认管理员、登录页、Bearer token 鉴权、当前用户展示和基础用户管理 API。
 
 ## 技术栈
 
@@ -66,6 +66,15 @@ pnpm dev:web
 ```
 
 前端默认监听 `http://localhost:5173`。
+
+首次启动会自动初始化默认管理员：
+
+```text
+用户名：admin
+密码：admin123456
+```
+
+可在 `apps/server/.env` 中通过 `DEFAULT_ADMIN_USERNAME`、`DEFAULT_ADMIN_PASSWORD` 和 `AUTH_SESSION_SECRET` 调整。生产或共享环境必须修改默认密码和 session secret。
 
 启动本地静态预览服务：
 
@@ -292,6 +301,16 @@ pnpm build:web
 - 新增 `docs/troubleshooting.md`，整理 Codex、Git、预览、合并、工作区清理等常见失败原因。
 - 新增 `docs/prompt-template.md`，说明默认修复 Prompt、预览适配 Prompt 和冲突修复 Prompt 的边界。
 - 新增基础日志脱敏，AgentRun 日志和命令错误会隐藏常见 token、secret、password、Bearer token 和 URL basic auth。
+
+## PX-0 交付内容
+
+- 新增 `User` 数据模型和 `UserRole`，支持 `ADMIN`、`TESTER`、`DEVELOPER`。
+- 新增用户名/密码登录，使用 PBKDF2 保存密码哈希，不在数据库保存明文密码。
+- 新增 HMAC Bearer token 鉴权，提供 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`。
+- 新增默认管理员初始化，首次启动无用户时创建 `admin / admin123456`。
+- 新增管理员用户 API：`GET /api/users`、`POST /api/users`，用于后续创建用户。
+- Bug 工作台接口已要求登录访问，SSE 事件订阅支持通过 token 鉴权。
+- 前端新增登录页、本地登录态保存、请求自动携带 Authorization、顶部当前用户展示和退出登录。
 
 ## 静态预览联调
 

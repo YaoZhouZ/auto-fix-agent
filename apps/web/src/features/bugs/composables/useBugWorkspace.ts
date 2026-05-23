@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
 import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
@@ -29,7 +29,7 @@ const defaultForm: CreateBugPayload = {
 
 const enableMockAgent = import.meta.env.VITE_ENABLE_MOCK_AGENT === 'true';
 
-export function useBugWorkspace() {
+export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: Ref<string> }) {
   const bugs = ref<Bug[]>([]);
   const selectedBug = ref<Bug | null>(null);
   const route = ref(window.location.hash || '#/bugs');
@@ -72,8 +72,25 @@ export function useBugWorkspace() {
       return;
     }
 
-    void loadCurrentView();
+    if (canLoadWorkspace()) {
+      void loadCurrentView();
+    }
   });
+
+
+  watch(
+    () => auth?.isAuthenticated.value,
+    (isAuthenticated) => {
+      if (isAuthenticated) {
+        void loadCurrentView();
+        return;
+      }
+
+      bugs.value = [];
+      selectedBug.value = null;
+      closeEventSource();
+    },
+  );
 
   onUnmounted(() => {
     window.removeEventListener('hashchange', handleRouteChange);
@@ -81,6 +98,11 @@ export function useBugWorkspace() {
     toastTimers.forEach((timer) => window.clearTimeout(timer));
     toastTimers.clear();
   });
+
+
+  function canLoadWorkspace() {
+    return auth ? auth.isAuthenticated.value : true;
+  }
 
   function navigateTo(hash: string) {
     window.location.hash = hash;
@@ -276,6 +298,10 @@ export function useBugWorkspace() {
   }
 
   async function loadCurrentView() {
+    if (!canLoadWorkspace()) {
+      return;
+    }
+
     clearMessages();
     closeEventSource();
 
@@ -344,7 +370,7 @@ export function useBugWorkspace() {
       return;
     }
 
-    eventSource = createBugEventSource(id);
+    eventSource = createBugEventSource(id, auth?.token.value ?? '');
 
     eventSource.onmessage = (message) => {
       const event = parseAgentEvent(message.data);

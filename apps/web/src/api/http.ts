@@ -1,16 +1,33 @@
 const API_BASE = '/api';
 
+let authToken = '';
+
 type ApiErrorBody = {
   message?: string | string[];
 };
 
+export function setAuthToken(token: string) {
+  authToken = token;
+}
+
+export function getAuthToken() {
+  return authToken;
+}
+
 export async function request<T>(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (authToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
     ...init,
+    headers,
   });
 
   const data = (await response.json().catch(() => null)) as T | ApiErrorBody | null;

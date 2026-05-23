@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import type { AuthUser } from '../../../types/auth';
+
 defineProps<{
   currentView: 'list' | 'create' | 'detail' | 'edit';
+  currentUser: AuthUser | null;
 }>();
 
 const emit = defineEmits<{
   navigate: [hash: string];
+  logout: [];
 }>();
 </script>
 
@@ -20,6 +24,19 @@ const emit = defineEmits<{
             <p class="text-base text-slate-900 font-semibold leading-5">AutoFix Agent</p>
             <p class="text-xs text-slate-500">自动化缺陷修复平台</p>
           </div>
+        </div>
+        <div class="ml-auto flex items-center gap-3">
+          <div v-if="currentUser" class="text-right">
+            <p class="text-sm text-slate-900 font-medium">{{ currentUser.displayName }}</p>
+            <p class="text-xs text-slate-500">{{ currentUser.role }} · {{ currentUser.username }}</p>
+          </div>
+          <button
+            class="rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50"
+            type="button"
+            @click="emit('logout')"
+          >
+            退出登录
+          </button>
         </div>
       </div>
     </header>

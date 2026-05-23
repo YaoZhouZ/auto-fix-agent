@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Sse } from '@nestjs/common';
+import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Sse, UseGuards } from '@nestjs/common';
 import { Observable, map, merge, of } from 'rxjs';
 import { AgentService } from '../agent/agent.service';
+import { AuthGuard } from '../auth/auth.guard';
 import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
 import { CreateBugDto } from './dto/create-bug.dto';
@@ -8,6 +9,7 @@ import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
+@UseGuards(AuthGuard)
 @Controller('bugs')
 export class BugsController {
   constructor(

@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import LoginPage from './features/auth/pages/LoginPage.vue';
 import MessageBanner from './features/bugs/components/MessageBanner.vue';
 import BugWorkspaceLayout from './features/bugs/components/BugWorkspaceLayout.vue';
+import { useAuth } from './features/auth/composables/useAuth';
 import { useBugWorkspace } from './features/bugs/composables/useBugWorkspace';
 import BugCreatePage from './features/bugs/pages/BugCreatePage.vue';
 import BugDetailPage from './features/bugs/pages/BugDetailPage.vue';
 import BugEditPage from './features/bugs/pages/BugEditPage.vue';
 import BugListPage from './features/bugs/pages/BugListPage.vue';
 
-const bugWorkspace = useBugWorkspace();
+const auth = useAuth();
+const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
 </script>
 
 <template>
@@ -21,7 +24,25 @@ const bugWorkspace = useBugWorkspace();
     />
   </div>
 
-  <BugWorkspaceLayout :current-view="bugWorkspace.currentView.value" @navigate="bugWorkspace.navigateTo">
+  <div v-if="auth.isInitializing.value" class="min-h-screen flex items-center justify-center bg-slate-100 text-sm text-slate-500">
+    正在检查登录状态...
+  </div>
+
+  <LoginPage
+    v-else-if="!auth.isAuthenticated.value"
+    :form="auth.form"
+    :is-submitting="auth.isSubmitting.value"
+    :error-message="auth.errorMessage.value"
+    @submit="auth.submitLogin"
+  />
+
+  <BugWorkspaceLayout
+    v-else
+    :current-view="bugWorkspace.currentView.value"
+    :current-user="auth.currentUser.value"
+    @logout="auth.submitLogout"
+    @navigate="bugWorkspace.navigateTo"
+  >
     <div class="grid gap-4">
       <BugListPage
         v-if="bugWorkspace.currentView.value === 'list'"
