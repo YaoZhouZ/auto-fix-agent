@@ -363,6 +363,13 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 
 ## 12. Phase 9：提交分支与 PR 链接
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已新增 `DeliveryService`，使用 `git status --porcelain` 收集包含未追踪文件在内的所有变更；没有变更时拒绝提交。验证通过后执行 `git add --all`、`git commit` 和 `git push -u origin {fixBranch}`，并根据 GitHub/GitLab 远程地址生成 PR 创建链接；非 GitHub/GitLab 远程地址写入 `branch:{fixBranch}` 作为可追踪分支标识。成功后将真实 PR/分支链接写入 `Bug.prUrl`，移除 Codex 成功路径的 mock PR 链接。已通过本地 bare Git 仓库验证提交、推送、远程分支生成和 changedFiles 正确记录。
+
+
 ### 目标
 
 验证通过后自动提交修复分支，并创建或记录 PR。
@@ -391,11 +398,140 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 - MVP 主链路完整闭环。
 - 人工 Review 仍作为最后防线。
 
-## 13. Phase 10：MVP 收口与演示用例
+## 13. Phase 10：交付物模型与测试验收状态
+
+### 背景调整
+
+项目目标从“Agent 修复后生成 PR”进一步明确为“Agent 修复后让测试可以直接验收”。因此 Phase 10 之后的核心交付物不再只围绕 `prUrl`，而是围绕测试验收所需的 `previewUrl`、修复分支、提交信息和验收状态。
+
+PR/Review 链接仍然保留，但它是研发兜底 Review 入口，不是测试验收的主入口。
 
 ### 目标
 
-修补 MVP 的体验、文档和演示流程，确保可以稳定演示。
+建立面向测试验收的交付模型，让平台可以清楚表达：Agent 修复了什么、代码交付在哪里、测试应该在哪里验收、验收结果是什么。
+
+### 任务
+
+1. 梳理现有 `Bug.prUrl` 的产品含义，前端展示改为“代码 Review / PR 创建链接”。
+2. 增加交付相关字段，建议包括 `branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaStatus`、`qaFeedback`。
+3. 新增测试验收状态枚举，建议 `PENDING_QA`、`ACCEPTED`、`REJECTED`。
+4. Agent 修复成功后，不再把“有 PR 链接”作为测试验收完成条件。
+5. 前端详情页增加“交付信息”区域，展示修复分支、提交 SHA、Review 链接、验收链接。
+6. 前端详情页增加测试操作按钮：`验收通过`、`验收不通过`。
+7. 后端增加验收接口，例如 `POST /api/bugs/:id/qa/accept` 和 `POST /api/bugs/:id/qa/reject`。
+8. 测试验收不通过时允许填写反馈，并允许再次触发 Agent 修复。
+
+### 验收标准
+
+- Agent 修复成功后，Bug 可以进入“等待测试验收”的状态，而不是直接视为最终解决。
+- 测试可以在详情页看到修复分支、提交 SHA 和 Review 链接。
+- 测试可以点击“验收通过”，Bug 状态进入 `RESOLVED` 或 `ACCEPTED`。
+- 测试可以点击“验收不通过”，填写反馈后 Bug 状态进入 `QA_REJECTED` 或 `FAILED` 的可重试状态。
+- `prUrl` 不再被误认为一定是真实 PR 链接。
+
+### 可合并产物
+
+- 产品语义从“PR_READY”过渡到“READY_FOR_QA”。
+- 测试验收闭环的状态和字段准备完成。
+- 后续可以接入预览环境部署。
+
+## 14. Phase 11：手动预览链接与验收闭环
+
+### 目标
+
+在暂不接自动部署系统的情况下，先用“手动填写预览链接”的方式跑通测试验收闭环。
+
+这是最小可落地方案，可以先验证产品流程是否真的减少研发/测试沟通。
+
+### 任务
+
+1. 增加 `previewUrl` 字段保存测试验收入口。
+2. 在 Bug 详情页提供“填写/更新验收链接”的入口。
+3. 支持 Agent 修复成功后，运营者或研发手动填入部署好的测试地址。
+4. 前端详情页突出展示 `previewUrl`，测试可以一键打开验收。
+5. 测试点击“验收通过”后，Bug 进入已解决状态。
+6. 测试点击“验收不通过”后，填写失败原因，并允许带着反馈再次触发 Agent。
+7. 再次触发 Agent 时，将上一轮测试验收反馈追加进 Prompt。
+
+### 验收标准
+
+- Agent 修复成功后，平台可以展示“等待填写验收链接”或“等待测试验收”。
+- 手动填写 `previewUrl` 后，测试可以从详情页直接打开环境。
+- 测试验收通过后，Bug 完成闭环。
+- 测试验收不通过后，反馈会保存，并能作为下一轮 Agent 修复上下文。
+- 不依赖自动部署系统也能完成端到端演示。
+
+### 可合并产物
+
+- 第一个真正面向测试验收的 MVP 闭环。
+- 可以用手动部署地址演示完整流程。
+
+## 15. Phase 12：预览部署适配器抽象
+
+### 目标
+
+为自动生成 `previewUrl` 做抽象层，但先不绑定某一个具体部署平台。
+
+### 任务
+
+1. 定义 `PreviewDeploymentService` 或类似服务。
+2. 定义统一输入：项目配置、修复分支、commit SHA、工作区路径、Bug ID。
+3. 定义统一输出：`previewUrl`、部署状态、部署日志。
+4. 增加项目级部署配置，例如 `previewProvider`、`previewBaseUrl`、`deployCommand`。
+5. 支持 `MANUAL` Provider：不自动部署，只保留手动填写链接能力。
+6. 支持 `COMMAND` Provider：执行项目配置中的部署命令，并从输出或配置中得到预览链接。
+7. 部署日志写入 `AgentRun.logs` 或独立部署日志字段。
+
+### 验收标准
+
+- 不同项目可以配置不同预览部署方式。
+- 未配置部署能力的项目仍可使用手动 `previewUrl`。
+- 配置了 `COMMAND` 的项目可以在 Agent 成功后自动触发部署命令。
+- 部署失败不会误标记为测试可验收，状态应进入“部署失败/需人工处理”。
+
+### 可合并产物
+
+- 预览环境自动化的扩展点完成。
+- 后续可以接 Vercel、Cloudflare Pages、自建服务器或 Docker。
+
+## 16. Phase 13：自动预览部署 MVP
+
+### 目标
+
+选择一种最容易落地的部署方式，实现自动生成测试验收链接。
+
+优先建议从当前项目实际技术栈中选择最简单方案：
+
+- 前端静态项目：优先 Cloudflare Pages、Vercel、Netlify 或自建 Nginx 静态目录。
+- 前后端联调项目：后续再考虑 Docker 临时环境。
+
+### 任务
+
+1. 选定首个部署 Provider。
+2. 配置部署凭据和项目级部署参数，所有密钥只放 `.env`，不入库。
+3. Agent 修复分支推送成功后触发预览部署。
+4. 部署成功后自动写入 `previewUrl`。
+5. 部署失败时记录失败日志，并允许人工补填 `previewUrl`。
+6. 前端详情页展示部署状态：部署中、部署成功、部署失败。
+7. 测试只需要点击 `previewUrl` 即可验收。
+
+### 验收标准
+
+- 至少一个演示项目可以自动生成可打开的预览环境。
+- 测试无需拉代码、无需切分支、无需本地启动项目。
+- 部署失败时不会阻塞人工兜底。
+- 平台从“自动修复”升级为“自动修复 + 自动交付可验收环境”。
+
+### 可合并产物
+
+- 测试可直接验收的自动化闭环初版。
+- 系统核心价值开始体现：减少研发/测试沟通。
+
+## 17. Phase 14：MVP 收口与演示用例
+
+### 目标
+
+修补 MVP 的体验、文档和演示流程，确保可以稳定演示“测试提交问题 -> Agent 修复 -> 生成验收链接 -> 测试验收”的完整闭环。
 
 ### 任务
 
@@ -406,21 +542,23 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 5. 整理默认 Prompt 模板。
 6. 检查日志脱敏逻辑。
 7. 增加工作区清理说明，明确 `/tmp/autofix` 的保留和手动清理方式。
-8. 完成一次端到端演示。
+8. 准备一个可稳定演示的 Bug 样例。
+9. 完成一次端到端演示：提交 Bug、Agent 修复、验证、推送分支、生成或填写验收链接、测试验收通过。
 
 ### 验收标准
 
 - 新人可以按照 README 启动平台。
-- 可以从提交 Bug 一路走到 PR_READY。
-- 失败路径也可以被清楚展示。
+- 可以从提交 Bug 一路走到测试验收通过。
+- 验收失败路径也可以被清楚展示，并能重新触发 Agent。
 - 敏感配置不会出现在仓库中。
+- 平台界面能清楚区分 Review 链接和测试验收链接。
 
 ### 可合并产物
 
-- MVP 版本完成。
+- 面向测试验收的 MVP 版本完成。
 - 后续可以进入增强阶段。
 
-## 14. 推荐执行顺序
+## 18. 推荐执行顺序
 
 | 顺序 | Phase | 是否必须合并后再继续 | 说明 |
 | --- | --- | --- | --- |
@@ -433,10 +571,14 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 | 7 | Phase 6 | 是 | Git 工作区隔离 |
 | 8 | Phase 7 | 是 | 真实 Codex 接入 |
 | 9 | Phase 8 | 是 | 验证和自愈 |
-| 10 | Phase 9 | 是 | PR 交付闭环 |
-| 11 | Phase 10 | 是 | MVP 收口 |
+| 10 | Phase 9 | 是 | 修复分支交付 |
+| 11 | Phase 10 | 是 | 测试验收模型 |
+| 12 | Phase 11 | 是 | 手动验收链接闭环 |
+| 13 | Phase 12 | 是 | 预览部署适配器 |
+| 14 | Phase 13 | 是 | 自动预览部署 MVP |
+| 15 | Phase 14 | 是 | MVP 收口 |
 
-## 15. 每个 Phase 的交付模板
+## 19. 每个 Phase 的交付模板
 
 每完成一个 Phase，建议在 PR 描述中使用以下模板：
 
@@ -457,7 +599,7 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 - 
 ```
 
-## 16. MVP 后增强方向
+## 20. MVP 后增强方向
 
 MVP 完成后再考虑以下增强，避免前期过度设计：
 
@@ -470,3 +612,5 @@ MVP 完成后再考虑以下增强，避免前期过度设计：
 7. 自动代码 Review Agent。
 8. 多模型或多执行器支持。
 9. 工作区生命周期管理：支持手动清理、定期清理、失败任务保留策略，以及 `AUTOFIX_WORKSPACE_RETENTION_DAYS`、`AUTOFIX_WORKSPACE_ROOT` 等配置。
+10. GitHub/GitLab API 自动创建真实 PR，并把真实 `/pull/:id` 或 Merge Request URL 写入 `reviewUrl`。
+11. Docker 临时验收环境，支持前后端、数据库和种子数据一体化预览。

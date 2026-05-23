@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 export type CodexExecResult = {
   exitCode: number | null;
@@ -30,7 +30,7 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 @Injectable()
 export class CodexExecRunnerService {
   async run(input: RunCodexInput) {
-    const lastMessagePath = join(input.workspacePath, '.autofix-codex-last-message.txt');
+    const lastMessagePath = join(dirname(input.workspacePath), 'codex-last-message.txt');
 
     await input.onLog('启动 Codex CLI 执行真实修复');
 

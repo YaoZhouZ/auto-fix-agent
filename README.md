@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 8：验证命令与自愈重试阶段，已具备 Codex 后 diff 判空、验证命令执行、失败回滚和有限重试能力。
+当前代码处于 Phase 9：提交分支与 PR 链接阶段，已具备修复变更提交、远程分支推送和 PR/分支链接回写能力。
 
 ## 技术栈
 
@@ -181,6 +181,16 @@ pnpm build:web
 - 下一轮 Prompt 会附加上一轮失败信息。
 - 达到 `maxRetries` 后将 `Bug` 和 `AgentRun` 标记为 `FAILED`。
 
+## Phase 9 交付内容
+
+- 使用 `git status --porcelain` 收集所有变更，包含未追踪新文件。
+- 没有代码变更时拒绝提交并标记失败。
+- 执行 `git add --all` 和 `git commit` 生成修复提交。
+- 执行 `git push -u origin {fixBranch}` 推送修复分支。
+- GitHub/GitLab 远程地址生成 PR 创建链接。
+- 非 GitHub/GitLab 远程地址写入 `branch:{fixBranch}` 作为可追踪分支标识。
+- 成功后将真实 PR/分支链接写入 `Bug.prUrl`，不再写 mock PR 链接。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -202,4 +212,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 9：提交分支与 PR 链接，重点提交修复分支并创建真实 PR。
+下一阶段进入 Phase 10：MVP 收口与演示用例，重点完善文档、演示流程和失败说明。

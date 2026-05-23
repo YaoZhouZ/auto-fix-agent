@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
+import { DeliveryService } from './delivery/delivery.service';
 import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
@@ -47,6 +48,7 @@ export class AgentService {
     private readonly workspaceService: WorkspaceService,
     private readonly promptBuilder: PromptBuilderService,
     private readonly codexExecRunner: CodexExecRunnerService,
+    private readonly deliveryService: DeliveryService,
   ) {}
 
   async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
@@ -164,8 +166,9 @@ export class AgentService {
 
       if (input.runner === 'CODEX') {
         await this.runCodexAgent({
-          bugId: input.bug.id,
+          bug: input.bug,
           runId: input.runId,
+          branchName: input.branchName,
           workspacePath: workspace.repoPath,
           prompt: input.prompt,
           validationCommands: input.runtimeProject.validationCommands,
@@ -192,12 +195,13 @@ export class AgentService {
       return;
     }
 
-    await this.completeRun(bugId, runId, 'Mock Agent 已完成缺陷分析、代码修复和验证。');
+    await this.completeMockRun(bugId, runId, 'Mock Agent 已完成缺陷分析、代码修复和验证。');
   }
 
   private async runCodexAgent(input: {
-    bugId: string;
+    bug: AgentBug;
     runId: string;
+    branchName: string;
     workspacePath: string;
     prompt: string;
     validationCommands: string[];
@@ -207,7 +211,7 @@ export class AgentService {
     let lastFailure = '';
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      await this.appendRunLog(input.runId, input.bugId, `开始 Codex 修复尝试 ${attempt}/${maxAttempts}`);
+      await this.appendRunLog(input.runId, input.bug.id, `开始 Codex 修复尝试 ${attempt}/${maxAttempts}`);
 
       const prompt = lastFailure
         ? `${input.prompt}
@@ -220,47 +224,100 @@ ${lastFailure}
       const result = await this.codexExecRunner.run({
         workspacePath: input.workspacePath,
         prompt,
-        onLog: (message) => this.appendRunLog(input.runId, input.bugId, message),
+        onLog: (message) => this.appendRunLog(input.runId, input.bug.id, message),
       });
 
       if (result.exitCode !== 0) {
         lastFailure = result.timedOut
           ? `Codex Exec 执行超时，退出码：${result.exitCode}`
           : `Codex Exec 执行失败，退出码：${result.exitCode}`;
-        await this.appendRunLog(input.runId, input.bugId, lastFailure);
-        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        await this.appendRunLog(input.runId, input.bug.id, lastFailure);
+        await this.resetWorkspace(input.runId, input.bug.id, input.workspacePath);
         continue;
       }
 
-      const changedFiles = await this.collectChangedFilesByWorkspace(input.workspacePath);
+      const changedFiles = await this.deliveryService.collectChangedFiles(input.workspacePath);
       if (changedFiles.length === 0) {
         lastFailure = 'Codex Exec 未产生任何代码变更';
-        await this.appendRunLog(input.runId, input.bugId, lastFailure);
-        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        await this.appendRunLog(input.runId, input.bug.id, lastFailure);
+        await this.resetWorkspace(input.runId, input.bug.id, input.workspacePath);
         continue;
       }
 
       const validationResult = await this.runValidationCommands(
         input.runId,
-        input.bugId,
+        input.bug.id,
         input.workspacePath,
         input.validationCommands,
       );
 
       if (!validationResult.success) {
         lastFailure = validationResult.message;
-        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        await this.resetWorkspace(input.runId, input.bug.id, input.workspacePath);
         continue;
       }
 
-      await this.completeRun(input.bugId, input.runId, result.lastMessage || 'Codex Exec 已完成修复。');
+      await this.completeRun(input.bug.id, input.runId, result.lastMessage || 'Codex Exec 已完成修复。', input.bug.title, input.branchName);
       return;
     }
 
-    await this.failRun(input.bugId, input.runId, lastFailure || 'Codex Exec 达到最大重试次数后仍未成功');
+    await this.failRun(input.bug.id, input.runId, lastFailure || 'Codex Exec 达到最大重试次数后仍未成功');
   }
 
-  private async completeRun(bugId: string, runId: string, summary: string) {
+  private async completeRun(bugId: string, runId: string, summary: string, bugTitle: string, branchName: string) {
+    await this.appendRunLog(runId, bugId, summary);
+    const run = await this.prisma.agentRun.findUnique({ where: { id: runId } });
+    if (!run) {
+      await this.failRun(bugId, runId, 'AgentRun 不存在，无法交付修复分支');
+      return;
+    }
+
+    const delivery = await this.deliveryService.deliver({
+      workspacePath: run.workspacePath,
+      branchName,
+      bugId,
+      bugTitle,
+      summary,
+    });
+
+    await this.appendRunLog(runId, bugId, `修复分支已提交：${delivery.commitSha}`);
+    await this.appendRunLog(runId, bugId, `PR 链接/分支：${delivery.prUrl}`);
+
+    await this.prisma.agentRun.update({
+      where: { id: runId },
+      data: {
+        status: AgentRunStatus.SUCCESS,
+        changedFiles: delivery.changedFiles,
+        finishedAt: new Date(),
+      },
+    });
+    await this.prisma.bug.update({
+      where: { id: bugId },
+      data: {
+        status: BugStatus.PR_READY,
+        prUrl: delivery.prUrl,
+        agentSummary: summary,
+      },
+    });
+
+    this.agentEvents.emit({
+      type: 'status',
+      bugId,
+      runId,
+      status: BugStatus.PR_READY,
+      message: summary,
+    });
+
+    this.agentEvents.emit({
+      type: 'finished',
+      bugId,
+      runId,
+      status: AgentRunStatus.SUCCESS,
+      message: summary,
+    });
+  }
+
+  private async completeMockRun(bugId: string, runId: string, summary: string) {
     await this.appendRunLog(runId, bugId, summary);
     await this.prisma.agentRun.update({
       where: { id: runId },
@@ -274,7 +331,7 @@ ${lastFailure}
       where: { id: bugId },
       data: {
         status: BugStatus.PR_READY,
-        prUrl: `https://example.com/mock-pr/${bugId}`,
+        prUrl: null,
         agentSummary: summary,
       },
     });
@@ -427,20 +484,6 @@ ${lastFailure}
       const message = error instanceof Error ? error.message : '工作区回滚失败';
       await this.appendRunLog(runId, bugId, message);
     }
-  }
-
-  private async collectChangedFilesByWorkspace(workspacePath: string) {
-    const result = await runCommand('git', ['status', '--short'], { cwd: workspacePath }).catch(() => ({
-      stdout: '',
-      stderr: '',
-    }));
-
-    return result.stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => line.replace(/^..\s+/, '').replace(/^.* -> /, '').trim())
-      .filter(Boolean);
   }
 
   private formatLog(message: string) {
