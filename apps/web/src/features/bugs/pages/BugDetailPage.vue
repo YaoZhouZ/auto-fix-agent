@@ -12,7 +12,7 @@ defineProps<{
 const emit = defineEmits<{
   navigate: [hash: string];
   resolve: [];
-  startAgent: [mockResult: 'SUCCESS' | 'FAILED'];
+  startAgent: [runner: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
 }>();
 </script>
 
@@ -51,7 +51,7 @@ const emit = defineEmits<{
               class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               type="button"
               :disabled="isSubmitting"
-              @click="emit('startAgent', 'SUCCESS')"
+              @click="emit('startAgent', 'MOCK', 'SUCCESS')"
             >
               启动 Mock Agent
             </button>
@@ -60,9 +60,18 @@ const emit = defineEmits<{
               class="rounded-md border border-red-200 px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
               type="button"
               :disabled="isSubmitting"
-              @click="emit('startAgent', 'FAILED')"
+              @click="emit('startAgent', 'MOCK', 'FAILED')"
             >
               模拟失败
+            </button>
+            <button
+              v-if="bug.status === 'PENDING' || bug.status === 'FAILED'"
+              class="rounded-md border border-brand-200 px-4 py-2 text-sm text-brand-700 font-medium hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              :disabled="isSubmitting"
+              @click="emit('startAgent', 'CODEX')"
+            >
+              真实 Codex 执行
             </button>
             <button
               v-if="bug.status !== 'RESOLVED' && bug.status !== 'PROCESSING' && bug.status !== 'CANCELED'"

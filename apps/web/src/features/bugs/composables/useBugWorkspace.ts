@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { createBug, createBugEventSource, getBug, listBugs, resolveBug, startAgent } from '../../../api/bugs';
-import type { Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
+import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail';
 
@@ -111,7 +111,7 @@ export function useBugWorkspace() {
     }
   }
 
-  async function startMockAgent(mockResult: MockAgentResult) {
+  async function startAgentRun(runner: AgentRunnerType, mockResult: MockAgentResult = 'SUCCESS') {
     if (!selectedBug.value) {
       return;
     }
@@ -120,8 +120,8 @@ export function useBugWorkspace() {
     isSubmitting.value = true;
 
     try {
-      await startAgent(selectedBug.value.id, { mockResult });
-      successMessage.value = mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动';
+      await startAgent(selectedBug.value.id, { runner, mockResult });
+      successMessage.value = runner === 'CODEX' ? 'Codex Exec Runner 已启动' : mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动';
       await loadBugDetail(selectedBug.value.id, false);
     } catch (error) {
       setError(error);
@@ -261,7 +261,7 @@ export function useBugWorkspace() {
     navigateTo,
     submitBug,
     markResolved,
-    startMockAgent,
+    startAgentRun,
     resetForm,
   };
 }

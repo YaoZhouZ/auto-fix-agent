@@ -57,7 +57,9 @@ export type CreateBugPayload = {
 };
 
 export type MockAgentResult = 'SUCCESS' | 'FAILED';
+export type AgentRunnerType = 'MOCK' | 'CODEX';
 
 export type StartAgentPayload = {
   mockResult?: MockAgentResult;
+  runner?: AgentRunnerType;
 };

@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 6：项目配置与工作区准备阶段，已具备项目配置读取、隔离 Git 工作区创建和修复分支准备能力。
+当前代码处于 Phase 7：Codex Exec Runner 阶段，已具备真实 `codex exec` 调用、Prompt 组装、JSONL 日志采集和最终摘要保存能力。
 
 ## 技术栈
 
@@ -158,7 +158,18 @@ pnpm build:web
 - 执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`。
 - 将实际仓库工作区路径保存到 `AgentRun.workspacePath`。
 - clone 或 checkout 失败时更新 `AgentRun` 和 `Bug` 为 `FAILED`。
-- 当前仍使用 Mock Runner，不调用真实 Codex CLI。
+- Phase 6 阶段仍使用 Mock Runner，不调用真实 Codex CLI。
+
+## Phase 7 交付内容
+
+- 增加 `PromptBuilderService`，按 Bug 信息、项目配置和约束组装 Codex Prompt。
+- 增加 `CodexExecRunnerService`，通过 `child_process.spawn` 调用 `codex exec`。
+- 支持 `codex exec --cd {workspace} --full-auto --json --output-last-message {file} -`。
+- 捕获 stdout JSONL、stderr、退出码和超时。
+- 将 Codex 输出持续写入 `AgentRun.logs` 并通过 SSE 推送。
+- 将 `--output-last-message` 内容保存到 `Bug.agentSummary`。
+- 前端详情页增加“真实 Codex 执行”入口。
+- Mock Runner 保留为可演示兜底。
 
 ## 项目配置
 
@@ -181,4 +192,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 7：Codex Exec Runner，重点接入真实 `codex exec` 执行器。
+下一阶段进入 Phase 8：验证命令与自愈重试，重点执行项目验证命令并在失败时有限重试。

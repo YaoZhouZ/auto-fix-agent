@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
-import { MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
+import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
+import { PromptBuilderService } from './prompt/prompt-builder.service';
+import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
+import { runCommand } from './workspace/command-runner';
 import { WorkspaceService } from './workspace/workspace.service';
 
 const MOCK_STEPS = [
@@ -15,6 +18,26 @@ const MOCK_STEPS = [
   '模拟运行验证命令',
 ];
 
+type AgentBug = {
+  id: string;
+  title: string;
+  description: string;
+  reproduceSteps: string;
+  expectedResult: string;
+  actualResult: string;
+  environment: string;
+  projectKey: string;
+  repoUrl: string;
+  targetBranch: string;
+};
+
+type RuntimeProject = {
+  projectKey: string;
+  repoUrl: string;
+  defaultBranch: string;
+  validationCommands: string[];
+};
+
 @Injectable()
 export class AgentService {
   constructor(
@@ -22,6 +45,8 @@ export class AgentService {
     private readonly agentEvents: AgentEventsService,
     private readonly projectsService: ProjectsService,
     private readonly workspaceService: WorkspaceService,
+    private readonly promptBuilder: PromptBuilderService,
+    private readonly codexExecRunner: CodexExecRunnerService,
   ) {}
 
   async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
@@ -42,6 +67,14 @@ export class AgentService {
     const runId = crypto.randomUUID();
     const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
     const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
+    const runtimeProject = this.resolveRuntimeProject(bug);
+    const runner = startAgentDto.runner ?? 'MOCK';
+    const prompt = this.promptBuilder.build({
+      ...bug,
+      repoUrl: runtimeProject.repoUrl,
+      targetBranch: bug.targetBranch || runtimeProject.defaultBranch,
+      validationCommands: runtimeProject.validationCommands,
+    });
 
     const run = await this.prisma.agentRun.create({
       data: {
@@ -50,8 +83,8 @@ export class AgentService {
         status: AgentRunStatus.RUNNING,
         workspacePath,
         branchName,
-        prompt: this.buildMockPrompt(bug),
-        logs: this.formatLog('Mock Agent 任务已创建'),
+        prompt,
+        logs: this.formatLog(`${runner} Runner 任务已创建`),
         changedFiles: [],
       },
     });
@@ -71,10 +104,18 @@ export class AgentService {
       bugId: bug.id,
       runId: run.id,
       status: AgentRunStatus.RUNNING,
-      message: 'Mock Agent 任务已创建',
+      message: `${runner} Runner 任务已创建`,
     });
 
-    void this.runMockAgent(bug, run.id, branchName, startAgentDto.mockResult ?? 'SUCCESS');
+    void this.runAgent({
+      bug,
+      runId: run.id,
+      branchName,
+      prompt,
+      runtimeProject,
+      runner,
+      mockResult: startAgentDto.mockResult ?? 'SUCCESS',
+    });
 
     return run;
   }
@@ -90,77 +131,88 @@ export class AgentService {
     return this.agentEvents.observe(bugId);
   }
 
-  private async runMockAgent(
-    bug: {
-      id: string;
-      title: string;
-      description: string;
-      reproduceSteps: string;
-      expectedResult: string;
-      actualResult: string;
-      environment: string;
-      projectKey: string;
-      repoUrl: string;
-      targetBranch: string;
-    },
-    runId: string,
-    branchName: string,
-    mockResult: MockAgentResult,
-  ) {
+  private async runAgent(input: {
+    bug: AgentBug;
+    runId: string;
+    branchName: string;
+    prompt: string;
+    runtimeProject: RuntimeProject;
+    runner: AgentRunnerType;
+    mockResult: MockAgentResult;
+  }) {
     try {
-      const runtimeProject = this.projectsService.resolveRuntimeConfig({
-        projectKey: bug.projectKey,
-        repoUrl: bug.repoUrl,
-        targetBranch: bug.targetBranch,
-      });
-
-      if (!runtimeProject.repoUrl) {
-        throw new BadRequestException(`Bug ${bug.id} has no repoUrl configured`);
+      if (!input.runtimeProject.repoUrl) {
+        throw new BadRequestException(`Bug ${input.bug.id} has no repoUrl configured`);
       }
 
       const workspace = await this.workspaceService.prepare({
-        bugId: bug.id,
-        runId,
-        repoUrl: runtimeProject.repoUrl,
-        targetBranch: bug.targetBranch || runtimeProject.defaultBranch,
-        branchName,
+        bugId: input.bug.id,
+        runId: input.runId,
+        repoUrl: input.runtimeProject.repoUrl,
+        targetBranch: input.bug.targetBranch || input.runtimeProject.defaultBranch,
+        branchName: input.branchName,
       });
 
       await this.prisma.agentRun.update({
-        where: { id: runId },
+        where: { id: input.runId },
         data: {
           workspacePath: workspace.repoPath,
         },
       });
 
-      await this.appendRunLog(runId, bug.id, `工作区已准备完成：${workspace.repoPath}`);
+      await this.appendRunLog(input.runId, input.bug.id, `工作区已准备完成：${workspace.repoPath}`);
 
-      for (const step of MOCK_STEPS) {
-        await this.sleep(700);
-        await this.appendRunLog(runId, bug.id, step);
-      }
-
-      if (mockResult === 'FAILED') {
-        await this.failRun(bug.id, runId, 'Mock Agent 模拟失败：验证命令未通过');
+      if (input.runner === 'CODEX') {
+        await this.runCodexAgent(input.bug.id, input.runId, workspace.repoPath, input.prompt);
         return;
       }
 
-      await this.completeRun(bug.id, runId);
+      await this.runMockAgent(input.bug.id, input.runId, input.mockResult);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Mock Agent 执行异常';
-      await this.failRun(bug.id, runId, message);
+      const message = error instanceof Error ? error.message : 'Agent 执行异常';
+      await this.failRun(input.bug.id, input.runId, message);
     }
   }
 
-  private async completeRun(bugId: string, runId: string) {
-    const summary = 'Mock Agent 已完成缺陷分析、代码修复和验证。';
+  private async runMockAgent(bugId: string, runId: string, mockResult: MockAgentResult) {
+    for (const step of MOCK_STEPS) {
+      await this.sleep(700);
+      await this.appendRunLog(runId, bugId, step);
+    }
 
+    if (mockResult === 'FAILED') {
+      await this.failRun(bugId, runId, 'Mock Agent 模拟失败：验证命令未通过');
+      return;
+    }
+
+    await this.completeRun(bugId, runId, 'Mock Agent 已完成缺陷分析、代码修复和验证。');
+  }
+
+  private async runCodexAgent(bugId: string, runId: string, workspacePath: string, prompt: string) {
+    const result = await this.codexExecRunner.run({
+      workspacePath,
+      prompt,
+      onLog: (message) => this.appendRunLog(runId, bugId, message),
+    });
+
+    if (result.exitCode !== 0) {
+      const reason = result.timedOut
+        ? `Codex Exec 执行超时，退出码：${result.exitCode}`
+        : `Codex Exec 执行失败，退出码：${result.exitCode}`;
+      await this.failRun(bugId, runId, reason);
+      return;
+    }
+
+    await this.completeRun(bugId, runId, result.lastMessage || 'Codex Exec 已完成修复。');
+  }
+
+  private async completeRun(bugId: string, runId: string, summary: string) {
     await this.appendRunLog(runId, bugId, summary);
     await this.prisma.agentRun.update({
       where: { id: runId },
       data: {
         status: AgentRunStatus.SUCCESS,
-        changedFiles: ['src/mock-fixed-file.ts'],
+        changedFiles: await this.collectChangedFiles(runId),
         finishedAt: new Date(),
       },
     });
@@ -226,6 +278,10 @@ export class AgentService {
   }
 
   private async appendRunLog(runId: string, bugId: string, message: string) {
+    if (!message) {
+      return;
+    }
+
     const run = await this.prisma.agentRun.findUnique({ where: { id: runId } });
 
     if (!run) {
@@ -249,27 +305,29 @@ export class AgentService {
     });
   }
 
-  private buildMockPrompt(bug: {
-    title: string;
-    description: string;
-    reproduceSteps: string;
-    expectedResult: string;
-    actualResult: string;
-    environment: string;
-    repoUrl: string;
-    targetBranch: string;
-  }) {
-    return [
-      '[任务目标] 修复测试反馈的缺陷，并保持代码改动最小。',
-      `[标题] ${bug.title}`,
-      `[现象] ${bug.description}`,
-      `[复现步骤] ${bug.reproduceSteps}`,
-      `[期望结果] ${bug.expectedResult}`,
-      `[实际结果] ${bug.actualResult}`,
-      `[环境] ${bug.environment}`,
-      `[仓库] ${bug.repoUrl}`,
-      `[目标分支] ${bug.targetBranch}`,
-    ].join('\n');
+  private resolveRuntimeProject(bug: AgentBug) {
+    return this.projectsService.resolveRuntimeConfig({
+      projectKey: bug.projectKey,
+      repoUrl: bug.repoUrl,
+      targetBranch: bug.targetBranch,
+    });
+  }
+
+  private async collectChangedFiles(runId: string) {
+    const run = await this.prisma.agentRun.findUnique({ where: { id: runId } });
+    if (!run) {
+      return [];
+    }
+
+    const result = await runCommand('git', ['diff', '--name-only'], { cwd: run.workspacePath }).catch(() => ({
+      stdout: '',
+      stderr: '',
+    }));
+
+    return result.stdout
+      .split('\n')
+      .map((file) => file.trim())
+      .filter(Boolean);
   }
 
   private formatLog(message: string) {

@@ -284,6 +284,13 @@ MVP 阶段优先使用轻量验证：
 
 ## 10. Phase 7：Codex Exec Runner
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已增加 `PromptBuilderService` 和 `CodexExecRunnerService`，支持在隔离工作区中通过 `child_process.spawn` 调用 `codex exec --cd {workspace} --full-auto --json --output-last-message {file} -`。Runner 会通过 stdin 传入 Prompt，解析 stdout JSONL/捕获 stderr，将执行日志写入 `AgentRun.logs` 并通过 SSE 推送，保存最后消息到 `Bug.agentSummary`。前端详情页已增加“真实 Codex 执行”入口，后端保留 Mock Runner 作为兜底。已用本地临时 Git 仓库验证 Codex Runner 调用链路、日志落库和状态流转。
+
+
 ### 目标
 
 接入真实 `codex exec`，让 Agent 可以修改目标仓库代码。
@@ -391,7 +398,8 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 4. 增加常见失败原因说明。
 5. 整理默认 Prompt 模板。
 6. 检查日志脱敏逻辑。
-7. 完成一次端到端演示。
+7. 增加工作区清理说明，明确 `/tmp/autofix` 的保留和手动清理方式。
+8. 完成一次端到端演示。
 
 ### 验收标准
 
@@ -454,3 +462,4 @@ MVP 完成后再考虑以下增强，避免前期过度设计：
 6. Token 成本统计。
 7. 自动代码 Review Agent。
 8. 多模型或多执行器支持。
+9. 工作区生命周期管理：支持手动清理、定期清理、失败任务保留策略，以及 `AUTOFIX_WORKSPACE_RETENTION_DAYS`、`AUTOFIX_WORKSPACE_ROOT` 等配置。

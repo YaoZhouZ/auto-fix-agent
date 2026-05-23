@@ -38,7 +38,7 @@ const bugWorkspace = useBugWorkspace();
         :is-submitting="bugWorkspace.isSubmitting.value"
         @navigate="bugWorkspace.navigateTo"
         @resolve="bugWorkspace.markResolved"
-        @start-agent="bugWorkspace.startMockAgent"
+        @start-agent="bugWorkspace.startAgentRun"
       />
     </div>
   </BugWorkspaceLayout>
