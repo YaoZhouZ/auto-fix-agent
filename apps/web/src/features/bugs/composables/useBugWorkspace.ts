@@ -1,8 +1,10 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { acceptQa, createBug, createBugEventSource, getBug, listBugs, rejectQa, resolveBug, startAgent } from '../../../api/bugs';
-import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
+import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug } from '../../../api/bugs';
+import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
-type BugWorkspaceView = 'list' | 'create' | 'detail';
+type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit';
+type ToastTone = 'success' | 'error';
+type ToastMessage = { id: string; message: string; tone: ToastTone };
 
 type AgentSseEvent = {
   type: 'snapshot' | 'run-created' | 'log' | 'status' | 'finished';
@@ -25,20 +27,26 @@ const defaultForm: CreateBugPayload = {
   maxRetries: 3,
 };
 
+const enableMockAgent = import.meta.env.VITE_ENABLE_MOCK_AGENT === 'true';
+
 export function useBugWorkspace() {
   const bugs = ref<Bug[]>([]);
   const selectedBug = ref<Bug | null>(null);
   const route = ref(window.location.hash || '#/bugs');
   const isLoading = ref(false);
   const isSubmitting = ref(false);
-  const errorMessage = ref('');
-  const successMessage = ref('');
+  const toastMessages = ref<ToastMessage[]>([]);
+  const toastTimers = new Map<string, number>();
   const form = reactive<CreateBugPayload>({ ...defaultForm });
   let eventSource: EventSource | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
     if (route.value === '#/bugs/new') {
       return 'create';
+    }
+
+    if (route.value.startsWith('#/bugs/') && route.value.endsWith('/edit')) {
+      return 'edit';
     }
 
     if (route.value.startsWith('#/bugs/')) {
@@ -53,7 +61,7 @@ export function useBugWorkspace() {
       return '';
     }
 
-    return route.value.replace('#/bugs/', '');
+    return route.value.replace('#/bugs/', '').replace('/edit', '');
   });
 
   onMounted(() => {
@@ -70,6 +78,8 @@ export function useBugWorkspace() {
   onUnmounted(() => {
     window.removeEventListener('hashchange', handleRouteChange);
     closeEventSource();
+    toastTimers.forEach((timer) => window.clearTimeout(timer));
+    toastTimers.clear();
   });
 
   function navigateTo(hash: string) {
@@ -81,10 +91,74 @@ export function useBugWorkspace() {
     isSubmitting.value = true;
 
     try {
-      const bug = await createBug({ ...form, maxRetries: Number(form.maxRetries) });
+      const bug = await createBug(buildFormPayload());
       resetForm();
-      successMessage.value = 'Bug 已创建';
+      showToast('Bug 已创建', 'success');
       navigateTo(`#/bugs/${bug.id}`);
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function submitBugUpdate() {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      const bug = await updateBug(selectedBug.value.id, buildFormPayload());
+      selectedBug.value = bug;
+      showToast('Bug 已更新', 'success');
+      navigateTo(`#/bugs/${bug.id}`);
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function cancelCurrentBug() {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await cancelBug(selectedBug.value.id);
+      showToast('Bug 已关闭', 'success');
+      closeEventSource();
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function deleteCurrentBug(id = selectedBug.value?.id) {
+    if (!id) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      await deleteBug(id);
+      if (selectedBug.value?.id === id) {
+        selectedBug.value = null;
+        closeEventSource();
+        navigateTo('#/bugs');
+      } else {
+        bugs.value = bugs.value.filter((bug) => bug.id !== id);
+      }
+      showToast('Bug 及相关本地工作区已删除', 'success');
     } catch (error) {
       setError(error);
     } finally {
@@ -102,7 +176,7 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await acceptQa(selectedBug.value.id);
-      successMessage.value = '测试验收已通过';
+      showToast('测试验收已通过', 'success');
       closeEventSource();
     } catch (error) {
       setError(error);
@@ -121,7 +195,7 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await rejectQa(selectedBug.value.id, feedback);
-      successMessage.value = '测试验收反馈已保存，可再次触发 Agent 修复';
+      showToast('测试验收反馈已保存，可再次触发 Agent 修复', 'success');
       closeEventSource();
     } catch (error) {
       setError(error);
@@ -140,7 +214,7 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await resolveBug(selectedBug.value.id);
-      successMessage.value = 'Bug 已标记为解决';
+      showToast('Bug 已标记为解决', 'success');
       closeEventSource();
     } catch (error) {
       setError(error);
@@ -149,7 +223,7 @@ export function useBugWorkspace() {
     }
   }
 
-  async function startAgentRun(runner: AgentRunnerType, mockResult: MockAgentResult = 'SUCCESS') {
+  async function startAgentRun(runner: AgentRunnerType = 'CODEX', mockResult: MockAgentResult = 'SUCCESS') {
     if (!selectedBug.value) {
       return;
     }
@@ -159,7 +233,7 @@ export function useBugWorkspace() {
 
     try {
       await startAgent(selectedBug.value.id, { runner, mockResult });
-      successMessage.value = runner === 'CODEX' ? 'Codex Exec Runner 已启动' : mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动';
+      showToast(runner === 'CODEX' ? '自动修复已启动' : mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动', 'success');
       await loadBugDetail(selectedBug.value.id, false);
     } catch (error) {
       setError(error);
@@ -172,6 +246,12 @@ export function useBugWorkspace() {
     Object.assign(form, defaultForm);
   }
 
+  function resetEditForm() {
+    if (selectedBug.value) {
+      fillFormFromBug(selectedBug.value);
+    }
+  }
+
   function handleRouteChange() {
     route.value = window.location.hash || '#/bugs';
     void loadCurrentView();
@@ -181,16 +261,19 @@ export function useBugWorkspace() {
     clearMessages();
     closeEventSource();
 
-    if (currentView.value === 'detail') {
-      await loadBugDetail(selectedBugId.value);
+    if (currentView.value === 'detail' || currentView.value === 'edit') {
+      await loadBugDetail(selectedBugId.value, true, currentView.value === 'edit');
       return;
     }
 
     selectedBug.value = null;
 
-    if (currentView.value === 'list') {
-      await loadBugs();
+    if (currentView.value === 'create') {
+      resetForm();
+      return;
     }
+
+    await loadBugs();
   }
 
   async function loadBugs() {
@@ -205,7 +288,7 @@ export function useBugWorkspace() {
     }
   }
 
-  async function loadBugDetail(id: string, showLoading = true) {
+  async function loadBugDetail(id: string, showLoading = true, fillEditForm = false) {
     if (!id) {
       navigateTo('#/bugs');
       return;
@@ -217,6 +300,10 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await getBug(id);
+
+      if (fillEditForm) {
+        fillFormFromBug(selectedBug.value);
+      }
 
       if (selectedBug.value.status === 'PROCESSING') {
         ensureEventSource(id);
@@ -247,7 +334,7 @@ export function useBugWorkspace() {
         return;
       }
 
-      void loadBugDetail(id, false);
+      void loadBugDetail(id, false, currentView.value === 'edit');
 
       if (event.type === 'finished') {
         closeEventSource();
@@ -278,13 +365,54 @@ export function useBugWorkspace() {
     }
   }
 
+  function fillFormFromBug(bug: Bug) {
+    Object.assign(form, {
+      title: bug.title,
+      description: bug.description,
+      reproduceSteps: bug.reproduceSteps,
+      expectedResult: bug.expectedResult,
+      actualResult: bug.actualResult,
+      environment: bug.environment,
+      projectKey: bug.projectKey,
+      repoUrl: bug.repoUrl,
+      targetBranch: bug.targetBranch,
+      maxRetries: bug.maxRetries,
+    });
+  }
+
+  function buildFormPayload(): UpdateBugPayload {
+    return { ...form, maxRetries: Number(form.maxRetries) };
+  }
+
   function clearMessages() {
-    errorMessage.value = '';
-    successMessage.value = '';
+    return;
   }
 
   function setError(error: unknown) {
-    errorMessage.value = error instanceof Error ? error.message : '请求失败，请稍后重试';
+    const message = error instanceof Error ? error.message : '请求失败，请稍后重试';
+    showToast(message, 'error');
+  }
+
+  function showToast(message: string, tone: ToastTone) {
+    const id = crypto.randomUUID();
+    const nextMessages = [...toastMessages.value, { id, message, tone }].slice(-3);
+    const activeIds = new Set(nextMessages.map((toast) => toast.id));
+
+    toastTimers.forEach((timer, toastId) => {
+      if (!activeIds.has(toastId)) {
+        window.clearTimeout(timer);
+        toastTimers.delete(toastId);
+      }
+    });
+
+    toastMessages.value = nextMessages;
+    toastTimers.set(
+      id,
+      window.setTimeout(() => {
+        toastMessages.value = toastMessages.value.filter((toast) => toast.id !== id);
+        toastTimers.delete(id);
+      }, 2000),
+    );
   }
 
   return {
@@ -294,14 +422,18 @@ export function useBugWorkspace() {
     currentView,
     isLoading,
     isSubmitting,
-    errorMessage,
-    successMessage,
+    toastMessages,
+    enableMockAgent,
     navigateTo,
     submitBug,
+    submitBugUpdate,
+    cancelCurrentBug,
+    deleteCurrentBug,
     markResolved,
     acceptQaResult,
     rejectQaResult,
     startAgentRun,
     resetForm,
+    resetEditForm,
   };
 }

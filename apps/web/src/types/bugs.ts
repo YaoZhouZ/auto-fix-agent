@@ -63,6 +63,8 @@ export type CreateBugPayload = {
   maxRetries: number;
 };
 
+export type UpdateBugPayload = CreateBugPayload;
+
 export type MockAgentResult = 'SUCCESS' | 'FAILED';
 export type AgentRunnerType = 'MOCK' | 'CODEX';
 

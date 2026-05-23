@@ -1,4 +1,4 @@
-import type { AgentRun, Bug, CreateBugPayload, StartAgentPayload } from '../types/bugs';
+import type { AgentRun, Bug, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
 import { request } from './http';
 
 export function listBugs() {
@@ -13,6 +13,25 @@ export function createBug(payload: CreateBugPayload) {
   return request<Bug>('/bugs', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateBug(id: string, payload: UpdateBugPayload) {
+  return request<Bug>(`/bugs/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelBug(id: string) {
+  return request<Bug>(`/bugs/${id}/cancel`, {
+    method: 'POST',
+  });
+}
+
+export function deleteBug(id: string) {
+  return request<Bug>(`/bugs/${id}`, {
+    method: 'DELETE',
   });
 }
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, MessageEvent, Param, Patch, Post, Sse } from '@nestjs/common';
+import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Sse } from '@nestjs/common';
 import { Observable, map, merge, of } from 'rxjs';
 import { AgentService } from '../agent/agent.service';
 import { StartAgentDto } from '../agent/dto/start-agent.dto';
@@ -48,6 +48,11 @@ export class BugsController {
     return this.bugsService.update(id, updateBugDto);
   }
 
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.bugsService.remove(id);
+  }
+
   @Post(':id/start-agent')
   startAgent(@Param('id') id: string, @Body() startAgentDto: StartAgentDto) {
     return this.agentService.startMockRun(id, startAgentDto);
@@ -66,6 +71,11 @@ export class BugsController {
   @Post(':id/qa/reject')
   rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
     return this.bugsService.rejectQa(id, rejectQaDto);
+  }
+
+  @Post(':id/cancel')
+  cancel(@Param('id') id: string) {
+    return this.bugsService.cancel(id);
   }
 
   @Post(':id/resolve')

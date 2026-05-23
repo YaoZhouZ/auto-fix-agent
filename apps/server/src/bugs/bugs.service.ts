@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Bug, BugStatus, QaStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBugDto } from './dto/create-bug.dto';
@@ -78,6 +80,27 @@ export class BugsService {
     });
   }
 
+  async cancel(id: string) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.status === BugStatus.CANCELED) {
+      return bug;
+    }
+
+    if (bug.status === BugStatus.PROCESSING) {
+      throw new BadRequestException(`Bug ${id} cannot be canceled while PROCESSING`);
+    }
+
+    if (bug.status === BugStatus.RESOLVED) {
+      throw new BadRequestException(`Bug ${id} cannot be canceled after RESOLVED`);
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: { status: BugStatus.CANCELED },
+    });
+  }
+
   async acceptQa(id: string) {
     const bug = await this.findBugOrThrow(id);
 
@@ -110,6 +133,24 @@ export class BugsService {
         qaFeedback: rejectQaDto.feedback,
       },
     });
+  }
+
+  async remove(id: string) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.status === BugStatus.PROCESSING) {
+      throw new BadRequestException(`Bug ${id} cannot be deleted while PROCESSING`);
+    }
+
+    await this.cleanupBugArtifacts(id);
+
+    return this.prisma.bug.delete({
+      where: { id },
+    });
+  }
+
+  private async cleanupBugArtifacts(id: string) {
+    await rm(join('/tmp', 'autofix', id), { recursive: true, force: true });
   }
 
   private async findBugOrThrow(id: string): Promise<Bug> {
