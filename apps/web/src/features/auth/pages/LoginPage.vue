@@ -56,10 +56,6 @@ const emit = defineEmits<{
           {{ isSubmitting ? '登录中...' : '登录' }}
         </button>
       </form>
-
-      <p class="mt-5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 leading-5">
-        初始管理员账号默认为 <span class="font-semibold text-slate-700">admin / admin123456</span>，可通过后端环境变量调整。
-      </p>
     </section>
   </div>
 </template>
