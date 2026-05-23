@@ -10,7 +10,8 @@
     "dev:web": "pnpm --filter @autofix/web dev",
     "build": "pnpm -r build",
     "build:server": "pnpm --filter @autofix/server build",
-    "build:web": "pnpm --filter @autofix/web build"
+    "build:web": "pnpm --filter @autofix/web build",
+    "preview:server": "node scripts/preview-server.mjs"
   },
   "engines": {
     "node": ">=20.11.0",

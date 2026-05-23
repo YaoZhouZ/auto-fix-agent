@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 13：AI 预览适配器与受控静态发布阶段，已在静态预览基础上接入 AI_STATIC 适配流程：Codex CLI 负责识别构建方式和静态产物目录，平台负责安全校验、受控发布、自动回写 `previewUrl` 和删除清理。下一阶段将进入 Phase 14：Nginx 静态预览联调与验收闭环。
+当前代码处于 Phase 14：Nginx 静态预览联调与验收闭环阶段，已提供本地静态预览服务用于模拟 Nginx 访问，支持测试直接打开 `previewUrl` 验收 Agent 修复结果。下一阶段将进入 Phase 15：MVP 收口与演示用例。
 
 ## 技术栈
 
@@ -243,6 +243,59 @@ pnpm build:web
 - 删除 Bug 时 `STATIC_NGINX` 与 `AI_STATIC` 都会根据 `previewUrl` 清理对应预览目录。
 - `apps/server/config/projects.json` 增加 `ai-static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
 
+## Phase 14 交付内容
+
+- 新增 `pnpm preview:server`，默认从 `/tmp/autofix-previews` 提供本地静态预览访问。
+- 本地预览服务支持 `/previews/{previewId}/` 目录访问和 SPA fallback，便于模拟 Nginx 静态预览。
+- 预览响应默认 `no-store`，减少重复验收时浏览器缓存干扰。
+- README 增加本地预览联调步骤、Nginx 示例和常见访问失败排查。
+- 已用真实生成的 `previewUrl` 验证本地静态访问链路。
+
+## 静态预览联调
+
+Phase 14 本地可以用内置静态服务模拟 Nginx 预览访问。Agent 生成的预览产物默认发布到 `/tmp/autofix-previews/previews/{previewId}`，对应访问地址为 `http://localhost:8080/previews/{previewId}/`。
+
+启动本地预览服务：
+
+```bash
+pnpm preview:server
+```
+
+可选环境变量：
+
+```bash
+AUTOFIX_PREVIEW_ROOT=/tmp/autofix-previews AUTOFIX_PREVIEW_PORT=8080 pnpm preview:server
+```
+
+验证服务状态：
+
+```bash
+curl http://localhost:8080/health
+```
+
+如果部署到服务器，Nginx 可使用类似配置：
+
+```nginx
+server {
+  listen 80;
+  server_name preview.your-domain.com;
+
+  root /var/www/autofix-previews;
+
+  location ~ ^/previews/([^/]+)(/.*)?$ {
+    try_files $uri $uri/ /previews/$1/index.html;
+    add_header Cache-Control "no-store";
+  }
+}
+```
+
+常见失败排查：
+
+- 链接无法连接：确认 `pnpm preview:server` 或 Nginx 已启动，并监听 `publicBaseUrl` 对应端口。
+- 返回 404：确认 `/tmp/autofix-previews/previews/{previewId}/index.html` 存在。
+- 静态资源路径错乱：优先检查项目 `preview.basePath` 和 AI manifest 中的 `basePath` 是否与公开路径一致。
+- 页面仍是旧内容：刷新浏览器缓存，或确认当前 Bug 的新一轮 Agent 已清空并重新写入 `previewUrl`。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -264,4 +317,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 14：Nginx 静态预览联调与验收闭环，重点验证真实静态服务访问、缓存策略和测试验收流转。
+下一阶段进入 Phase 15：MVP 收口与演示用例，重点完善快速启动、常见失败排查和稳定演示样例。

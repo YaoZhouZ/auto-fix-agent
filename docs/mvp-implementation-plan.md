@@ -605,6 +605,10 @@ https://preview.your-domain.com/previews/{previewId}/
 
 ## 16. Phase 13：AI 预览适配器与受控静态发布
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
 ### 目标
 
 将 Phase 12 中固定 `buildCommand + distDir` 的部署方式升级为“AI 负责项目适配，平台负责安全发布”。AI 根据项目配置和仓库内容判断构建方式、静态产物目录和 base path，输出标准 manifest；平台只根据 manifest 做目录校验、静态文件复制和 `previewUrl` 写回。
@@ -713,6 +717,12 @@ AI 适配完成后必须输出一个可解析的 JSON manifest，例如：
 
 ## 17. Phase 14：Nginx 静态预览联调与验收闭环
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已新增 `pnpm preview:server` 本地静态预览服务，默认服务 `/tmp/autofix-previews`，支持 `/previews/{previewId}/` 目录访问、SPA fallback 和 `no-store` 缓存控制，用于模拟后续 Nginx 静态预览。README 已补充本地联调命令、Nginx 示例和常见访问失败排查。已用真实生成的 `previewUrl` 验证可返回 200 并展示 Agent 修复后的页面内容。
+
 ### 目标
 
 完成服务器 Nginx 静态预览联调，让测试可以真正点击 `previewUrl` 验收 Agent 修复结果。
@@ -734,7 +744,7 @@ server {
 
   root /var/www/autofix-previews;
 
-  location /previews/ {
+  location ~ ^/previews/([^/]+)(/.*)?$ {
     try_files $uri $uri/ /previews/$1/index.html;
   }
 }
