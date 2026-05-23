@@ -3,6 +3,7 @@ import { AgentRunStatus, Bug } from '@prisma/client';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectsService } from '../../projects/projects.service';
+import { redactSensitiveText } from '../log-redactor';
 import { AgentEventsService } from '../agent-events.service';
 import { MergeConflictFixService } from './merge-conflict-fix.service';
 import { runCommand } from '../workspace/command-runner';
@@ -86,7 +87,7 @@ export class MergeDeliveryService {
         workspaceCleaned,
       } satisfies MergeDeliveryResult;
     } catch (error) {
-      const message = error instanceof Error ? error.message : '最终交付失败';
+      const message = redactSensitiveText(error instanceof Error ? error.message : '最终交付失败');
       await this.appendRunLog(input, `最终交付失败：${message}`);
       throw new BadRequestException(`验收通过失败，代码未完成自动合并：${message}`);
     }
@@ -219,7 +220,7 @@ export class MergeDeliveryService {
       return;
     }
 
-    const logLine = `[${new Date().toISOString()}] ${message}\n`;
+    const logLine = `[${new Date().toISOString()}] ${redactSensitiveText(message)}\n`;
     await this.prisma.agentRun.update({
       where: { id: input.runId },
       data: {

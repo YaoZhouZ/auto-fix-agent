@@ -910,6 +910,12 @@ git merge 失败
 
 ## 20. Phase 15：MVP 收口与演示用例
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已补齐 MVP 收口交付：扩展 `apps/server/.env.example`，新增 `pnpm demo:repo` 演示仓库脚本，新增 `docs/demo-guide.md` 端到端演示指南、`docs/troubleshooting.md` 常见失败排查和 `docs/prompt-template.md` 默认 Prompt 模板说明；README 已更新快速启动、演示入口和 Phase 15 交付内容。后端新增基础日志脱敏工具，AgentRun 日志与命令错误会隐藏常见 token、secret、password、Bearer token 和 URL basic auth。已通过演示仓库脚本、构建、Prisma validate 和 diff 检查验证。
+
 ### 目标
 
 修补 MVP 的体验、文档和演示流程，确保可以稳定演示“测试提交问题 -> Agent 修复 -> 生成验收链接 -> 测试验收”的完整闭环。

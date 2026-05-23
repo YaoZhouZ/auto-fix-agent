@@ -11,7 +11,8 @@
     "build": "pnpm -r build",
     "build:server": "pnpm --filter @autofix/server build",
     "build:web": "pnpm --filter @autofix/web build",
-    "preview:server": "node scripts/preview-server.mjs"
+    "preview:server": "node scripts/preview-server.mjs",
+    "demo:repo": "node scripts/create-demo-repo.mjs"
   },
   "engines": {
     "node": ">=20.11.0",

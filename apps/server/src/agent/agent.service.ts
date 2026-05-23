@@ -9,6 +9,7 @@ import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-age
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
+import { redactSensitiveText } from './log-redactor';
 import { runCommand, runShellCommand } from './workspace/command-runner';
 import { WorkspaceService } from './workspace/workspace.service';
 
@@ -336,7 +337,7 @@ ${lastFailure}
         previewUrl,
         qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
-        agentSummary: summary,
+        agentSummary: redactSensitiveText(summary),
       },
     });
 
@@ -377,7 +378,7 @@ ${lastFailure}
         reviewUrl: null,
         qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
-        agentSummary: summary,
+        agentSummary: redactSensitiveText(summary),
       },
     });
 
@@ -412,7 +413,7 @@ ${lastFailure}
       where: { id: bugId },
       data: {
         status: BugStatus.FAILED,
-        agentSummary: message,
+        agentSummary: redactSensitiveText(message),
       },
     });
 
@@ -444,7 +445,7 @@ ${lastFailure}
       return;
     }
 
-    const logLine = this.formatLog(message);
+    const logLine = this.formatLog(redactSensitiveText(message));
 
     await this.prisma.agentRun.update({
       where: { id: runId },

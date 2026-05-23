@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { redactSensitiveText } from '../log-redactor';
 
 type RunCommandOptions = {
   cwd?: string;
@@ -35,7 +36,7 @@ export function runCommand(command: string, args: string[], options: RunCommandO
         return;
       }
 
-      reject(new Error(`${command} ${args.join(' ')} failed with code ${code}: ${stderr || stdout}`));
+      reject(new Error(redactSensitiveText(`${command} ${args.join(' ')} failed with code ${code}: ${stderr || stdout}`)));
     });
   });
 }

@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 14.2：Git 冲突的 AI 自动修复阶段，验收通过自动合并遇到冲突时会收集冲突上下文并调用 Codex CLI 尝试修复，验证通过后继续完成目标分支推送和清理。下一阶段将进入 Phase 15：MVP 收口与演示用例。
+当前代码处于 Phase 15：MVP 收口与演示用例阶段，已补齐快速启动、演示仓库脚本、端到端演示指南、常见失败排查、Prompt 模板说明和基础日志脱敏。
 
 ## 技术栈
 
@@ -66,6 +66,20 @@ pnpm dev:web
 ```
 
 前端默认监听 `http://localhost:5173`。
+
+启动本地静态预览服务：
+
+```bash
+pnpm preview:server
+```
+
+一键创建演示仓库：
+
+```bash
+pnpm demo:repo
+```
+
+完整演示流程见 `docs/demo-guide.md`，常见失败排查见 `docs/troubleshooting.md`，Prompt 模板说明见 `docs/prompt-template.md`。
 
 同时启动前后端：
 
@@ -270,6 +284,15 @@ pnpm build:web
 - 二进制文件、锁文件和所有 `.env*` 敏感文件冲突会拒绝 AI 自动修复。
 - AI 修复后会校验非冲突文件快照，若冲突范围外文件被修改则终止自动修复并转人工。
 
+## Phase 15 交付内容
+
+- 扩展 `apps/server/.env.example`，补充服务端口、Codex 超时、冲突修复次数和预览服务配置。
+- 新增 `pnpm demo:repo`，可创建稳定的本地静态站点演示仓库并输出 Bug 创建 payload。
+- 新增 `docs/demo-guide.md`，覆盖提交 Bug、自动修复、预览验收、验收通过自动合并和冲突修复演示。
+- 新增 `docs/troubleshooting.md`，整理 Codex、Git、预览、合并、工作区清理等常见失败原因。
+- 新增 `docs/prompt-template.md`，说明默认修复 Prompt、预览适配 Prompt 和冲突修复 Prompt 的边界。
+- 新增基础日志脱敏，AgentRun 日志和命令错误会隐藏常见 token、secret、password、Bearer token 和 URL basic auth。
+
 ## 静态预览联调
 
 Phase 14 本地可以用内置静态服务模拟 Nginx 预览访问。Agent 生成的预览产物默认发布到 `/tmp/autofix-previews/previews/{previewId}`，对应访问地址为 `http://localhost:8080/previews/{previewId}/`。
@@ -336,4 +359,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 15：MVP 收口与演示用例，重点完善快速启动、常见失败排查、稳定演示样例和端到端验收脚本。
+MVP 主流程已完成：测试提交 Bug、Agent 自动修复、生成预览链接、测试验收、自动合并目标分支和基础冲突自愈。后续进入增强阶段，可逐步补充项目配置 UI、队列并发、Docker 隔离、真实 GitHub/GitLab PR API 和工作区生命周期管理。
