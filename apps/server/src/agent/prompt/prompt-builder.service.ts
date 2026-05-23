@@ -11,6 +11,7 @@ type BuildPromptInput = {
   targetBranch: string;
   projectKey: string;
   validationCommands: string[];
+  qaFeedback?: string | null;
 };
 
 @Injectable()
@@ -27,6 +28,9 @@ export class PromptBuilderService {
       `期望结果：${input.expectedResult}`,
       `实际结果：${input.actualResult}`,
       `环境：${input.environment}`,
+      '',
+      '[上一轮测试反馈]',
+      input.qaFeedback ? input.qaFeedback : '暂无',
       '',
       '[项目上下文]',
       `项目标识：${input.projectKey}`,

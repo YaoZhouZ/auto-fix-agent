@@ -30,6 +30,7 @@ type AgentBug = {
   repoUrl: string;
   targetBranch: string;
   maxRetries: number;
+  qaFeedback: string | null;
 };
 
 type RuntimeProject = {

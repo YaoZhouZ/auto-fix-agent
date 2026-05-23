@@ -6,6 +6,7 @@ import { BugsService } from './bugs.service';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
 @Controller('bugs')
 export class BugsController {
@@ -71,6 +72,11 @@ export class BugsController {
   @Post(':id/qa/reject')
   rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
     return this.bugsService.rejectQa(id, rejectQaDto);
+  }
+
+  @Patch(':id/preview-url')
+  updatePreviewUrl(@Param('id') id: string, @Body() updatePreviewUrlDto: UpdatePreviewUrlDto) {
+    return this.bugsService.updatePreviewUrl(id, updatePreviewUrlDto);
   }
 
   @Post(':id/cancel')

@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
 @Injectable()
 export class BugsService {
@@ -132,6 +133,19 @@ export class BugsService {
         qaStatus: QaStatus.REJECTED,
         qaFeedback: rejectQaDto.feedback,
       },
+    });
+  }
+
+  async updatePreviewUrl(id: string, updatePreviewUrlDto: UpdatePreviewUrlDto) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.status === BugStatus.PROCESSING || bug.status === BugStatus.CANCELED) {
+      throw new BadRequestException(`Bug ${id} cannot update preview url while ${bug.status}`);
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: { previewUrl: updatePreviewUrlDto.previewUrl },
     });
   }
 

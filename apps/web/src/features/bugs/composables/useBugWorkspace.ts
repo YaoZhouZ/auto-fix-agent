@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug } from '../../../api/bugs';
+import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
 import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit';
@@ -197,6 +197,24 @@ export function useBugWorkspace() {
       selectedBug.value = await rejectQa(selectedBug.value.id, feedback);
       showToast('测试验收反馈已保存，可再次触发 Agent 修复', 'success');
       closeEventSource();
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function savePreviewUrl(previewUrl: string) {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await updatePreviewUrl(selectedBug.value.id, previewUrl);
+      showToast('测试验收链接已更新', 'success');
     } catch (error) {
       setError(error);
     } finally {
@@ -432,6 +450,7 @@ export function useBugWorkspace() {
     markResolved,
     acceptQaResult,
     rejectQaResult,
+    savePreviewUrl,
     startAgentRun,
     resetForm,
     resetEditForm,

@@ -64,3 +64,10 @@ export function rejectQa(id: string, feedback: string) {
     body: JSON.stringify({ feedback }),
   });
 }
+
+export function updatePreviewUrl(id: string, previewUrl: string) {
+  return request<Bug>(`/bugs/${id}/preview-url`, {
+    method: 'PATCH',
+    body: JSON.stringify({ previewUrl }),
+  });
+}

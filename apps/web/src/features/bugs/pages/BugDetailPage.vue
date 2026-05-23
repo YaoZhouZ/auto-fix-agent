@@ -20,10 +20,12 @@ const emit = defineEmits<{
   qaAccept: [];
   qaReject: [feedback: string];
   resolve: [];
+  savePreviewUrl: [previewUrl: string];
   startAgent: [runner?: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
 }>();
 
 const qaFeedback = ref('');
+const previewUrlInput = ref('');
 const selectedRun = ref<AgentRun | null>(null);
 
 const canStartAgent = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.qaStatus === 'REJECTED');
@@ -32,6 +34,8 @@ const canCancelBug = computed(() => Boolean(props.bug && !['PROCESSING', 'RESOLV
 const canResolveManually = computed(() => Boolean(props.bug && !['RESOLVED', 'PROCESSING', 'CANCELED'].includes(props.bug.status)));
 const canDeleteBug = computed(() => Boolean(props.bug && props.bug.status !== 'PROCESSING'));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
+const canEditPreviewUrl = computed(() => Boolean(props.bug && !['PROCESSING', 'CANCELED'].includes(props.bug.status)));
+const canSubmitPreviewUrl = computed(() => previewUrlInput.value.trim().length > 0 && previewUrlInput.value.trim() !== (props.bug?.previewUrl || '') && !props.isSubmitting);
 const isLogModalOpen = computed({
   get: () => selectedRun.value !== null,
   set: (value: boolean) => {
@@ -42,10 +46,12 @@ const isLogModalOpen = computed({
 });
 
 watch(
-  () => props.bug?.id,
-  () => {
+  () => props.bug,
+  (bug) => {
     qaFeedback.value = '';
+    previewUrlInput.value = bug?.previewUrl || '';
   },
+  { immediate: true },
 );
 
 function submitQaReject() {
@@ -55,6 +61,15 @@ function submitQaReject() {
   }
 
   emit('qaReject', feedback);
+}
+
+function submitPreviewUrl() {
+  const previewUrl = previewUrlInput.value.trim();
+  if (!previewUrl) {
+    return;
+  }
+
+  emit('savePreviewUrl', previewUrl);
 }
 
 function confirmDelete() {
@@ -242,8 +257,23 @@ function openRunLogs(run: AgentRun) {
                 <a v-if="bug.previewUrl" class="text-brand-600 hover:text-brand-700" :href="bug.previewUrl" target="_blank" rel="noreferrer">
                   {{ bug.previewUrl }}
                 </a>
-                <span v-else class="text-slate-500">暂无</span>
+                <span v-else class="text-amber-600">等待填写验收链接</span>
               </dd>
+              <form v-if="canEditPreviewUrl" class="mt-3 grid gap-2" @submit.prevent="submitPreviewUrl">
+                <input
+                  v-model.trim="previewUrlInput"
+                  class="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  placeholder="https://staging.example.com/bug/123"
+                  type="url"
+                />
+                <button
+                  class="rounded-md border border-brand-200 px-3 py-2 text-sm text-brand-700 font-medium hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  type="submit"
+                  :disabled="!canSubmitPreviewUrl"
+                >
+                  {{ bug.previewUrl ? '更新验收链接' : '保存验收链接' }}
+                </button>
+              </form>
             </div>
           </dl>
         </section>

@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 10.1：基础管理与调试入口收口阶段，已具备 Bug 编辑、关闭 Bug、默认真实自动修复入口和可选 Mock 调试开关。
+当前代码处于 Phase 11：手动预览链接与验收闭环阶段，已具备手动填写测试验收链接、QA 验收通过/不通过和反馈重试上下文能力。
 
 ## 技术栈
 
@@ -218,6 +218,14 @@ pnpm build:web
 - 新增全局 `BaseModal` 弹窗组件，Agent 执行记录点击后在弹窗中查看完整日志。
 - 后续 Phase 12/13 引入预览部署后，`DELETE /api/bugs/:id` 必须同步清理该 Bug 产生的部署目录和访问记录。
 
+## Phase 11 交付内容
+
+- 后端新增 `PATCH /api/bugs/:id/preview-url`，支持手动填写或更新测试验收链接。
+- 前端详情页在“交付信息”中展示 `previewUrl`，无链接时显示“等待填写验收链接”。
+- 前端详情页支持手动保存/更新验收链接，测试可直接打开链接验收。
+- QA 验收不通过反馈会保存到 `qaFeedback`，再次触发 Agent 时会追加进 Prompt 的“上一轮测试反馈”。
+- 验收通过后 Bug 进入 `RESOLVED/ACCEPTED`，验收不通过后进入可重试的 `FAILED/REJECTED`。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -239,4 +247,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 11：手动预览链接与验收闭环，重点支持人工填写 `previewUrl` 并把 QA 反馈带入下一轮 Agent 修复上下文。
+下一阶段进入 Phase 12：前端静态预览配置与部署服务，重点实现自动构建静态预览并生成 `previewUrl`。

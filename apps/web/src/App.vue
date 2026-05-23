@@ -63,6 +63,7 @@ const bugWorkspace = useBugWorkspace();
         @qa-accept="bugWorkspace.acceptQaResult"
         @qa-reject="bugWorkspace.rejectQaResult"
         @resolve="bugWorkspace.markResolved"
+        @save-preview-url="bugWorkspace.savePreviewUrl"
         @start-agent="bugWorkspace.startAgentRun"
       />
     </div>
