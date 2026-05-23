@@ -25,7 +25,7 @@ pnpm preview:server
 pnpm demo:repo
 ```
 
-默认会创建本地仓库：`/tmp/autofix-demo-static-site`。
+默认会创建本地仓库：`/tmp/autofix-demo-static-site`。该仓库是最小静态前端项目，包含 `package.json`、`build.mjs` 和 `src/index.html`，运行 `pnpm build` 后会输出 `dist/index.html`。
 
 脚本会输出一份 Bug 创建 payload，其中：
 
