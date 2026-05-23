@@ -466,66 +466,135 @@ PR/Review 链接仍然保留，但它是研发兜底 Review 入口，不是测�
 - 第一个真正面向测试验收的 MVP 闭环。
 - 可以用手动部署地址演示完整流程。
 
-## 15. Phase 12：预览部署适配器抽象
+## 15. Phase 12：前端静态预览配置与部署服务
+
+### 范围说明
+
+MVP 阶段只考虑前端项目，优先支持 Vue/React/Vite/Webpack 等可以构建出静态产物的项目。后端服务、底层库、Docker 临时环境暂不纳入当前 MVP。
 
 ### 目标
 
-为自动生成 `previewUrl` 做抽象层，但先不绑定某一个具体部署平台。
+实现服务器本地静态预览能力：Agent 修复完成后，在服务器执行前端构建，把构建产物部署到 Nginx 静态目录，并生成测试可点击的 `previewUrl`。
+
+### 推荐预览结构
+
+```text
+/var/www/autofix-previews/
+  previews/
+    {previewId}/
+      index.html
+      assets/
+```
+
+对应访问地址：
+
+```text
+https://preview.your-domain.com/previews/{previewId}/
+```
+
+### 项目配置建议
+
+在 `projects.json` 中增加前端静态预览配置：
+
+```json
+{
+  "projectKey": "web-demo",
+  "repoUrl": "git@github.com:org/web-demo.git",
+  "defaultBranch": "main",
+  "validationCommands": ["pnpm build"],
+  "preview": {
+    "provider": "STATIC_NGINX",
+    "buildCommand": "pnpm build -- --base=/previews/{previewId}/",
+    "distDir": "dist",
+    "deployRoot": "/var/www/autofix-previews/previews",
+    "publicBaseUrl": "https://preview.your-domain.com/previews"
+  }
+}
+```
 
 ### 任务
 
-1. 定义 `PreviewDeploymentService` 或类似服务。
-2. 定义统一输入：项目配置、修复分支、commit SHA、工作区路径、Bug ID。
-3. 定义统一输出：`previewUrl`、部署状态、部署日志。
-4. 增加项目级部署配置，例如 `previewProvider`、`previewBaseUrl`、`deployCommand`。
-5. 支持 `MANUAL` Provider：不自动部署，只保留手动填写链接能力。
-6. 支持 `COMMAND` Provider：执行项目配置中的部署命令，并从输出或配置中得到预览链接。
-7. 部署日志写入 `AgentRun.logs` 或独立部署日志字段。
+1. 定义 `PreviewDeploymentService`，只实现 `STATIC_NGINX` 和 `MANUAL` 两种模式。
+2. 定义 `previewId` 生成规则，例如 `{bugId短码}-{runId短码}`。
+3. 支持构建命令变量替换：`{previewId}`、`{branchName}`、`{commitSha}`。
+4. 在工作区执行 `preview.buildCommand`。
+5. 校验 `preview.distDir` 是否存在。
+6. 将 `distDir` 内容复制到 `{deployRoot}/{previewId}`。
+7. 生成 `previewUrl = {publicBaseUrl}/{previewId}/`。
+8. 将部署日志写入 `AgentRun.logs`。
+9. 部署失败时进入“预览部署失败/可人工补填链接”的状态。
+10. 保留 Phase 11 的手动 `previewUrl` 作为兜底。
 
 ### 验收标准
 
-- 不同项目可以配置不同预览部署方式。
-- 未配置部署能力的项目仍可使用手动 `previewUrl`。
-- 配置了 `COMMAND` 的项目可以在 Agent 成功后自动触发部署命令。
-- 部署失败不会误标记为测试可验收，状态应进入“部署失败/需人工处理”。
+- 前端项目修复成功后，可以自动构建静态产物。
+- 构建产物会被复制到独立预览目录，不覆盖其他 Bug 的预览。
+- 平台可以生成可点击的 `previewUrl`。
+- 构建或复制失败时，错误日志清楚展示，且允许人工补填验收链接。
+- 不引入后端临时服务、Docker 环境或第三方部署平台依赖。
 
 ### 可合并产物
 
-- 预览环境自动化的扩展点完成。
-- 后续可以接 Vercel、Cloudflare Pages、自建服务器或 Docker。
+- 前端静态预览部署基础能力完成。
+- 测试验收链接可以由系统自动生成。
 
-## 16. Phase 13：自动预览部署 MVP
+## 16. Phase 13：Nginx 静态预览联调与验收闭环
 
 ### 目标
 
-选择一种最容易落地的部署方式，实现自动生成测试验收链接。
+完成服务器 Nginx 静态预览联调，让测试可以真正点击 `previewUrl` 验收 Agent 修复结果。
 
-优先建议从当前项目实际技术栈中选择最简单方案：
+### 前置条件
 
-- 前端静态项目：优先 Cloudflare Pages、Vercel、Netlify 或自建 Nginx 静态目录。
-- 前后端联调项目：后续再考虑 Docker 临时环境。
+服务器需要准备一个静态预览域名或路径，例如：
+
+```text
+https://preview.your-domain.com/previews/{previewId}/
+```
+
+Nginx 示例：
+
+```nginx
+server {
+  listen 80;
+  server_name preview.your-domain.com;
+
+  root /var/www/autofix-previews;
+
+  location /previews/ {
+    try_files $uri $uri/ /previews/$1/index.html;
+  }
+}
+```
+
+实际 Nginx 配置可根据服务器路径调整，但必须保证每个 `{previewId}` 目录可以独立访问。
 
 ### 任务
 
-1. 选定首个部署 Provider。
-2. 配置部署凭据和项目级部署参数，所有密钥只放 `.env`，不入库。
-3. Agent 修复分支推送成功后触发预览部署。
-4. 部署成功后自动写入 `previewUrl`。
-5. 部署失败时记录失败日志，并允许人工补填 `previewUrl`。
-6. 前端详情页展示部署状态：部署中、部署成功、部署失败。
-7. 测试只需要点击 `previewUrl` 即可验收。
+1. 准备服务器预览目录，例如 `/var/www/autofix-previews/previews`。
+2. 配置 Nginx 访问域名和静态目录。
+3. 确认 Agent 进程有权限写入预览目录。
+4. 用一个真实前端演示项目验证 `buildCommand` 的 `base` 路径正确。
+5. Agent 修复、验证、提交分支后自动执行静态预览部署。
+6. 部署成功后自动写入 `Bug.previewUrl`。
+7. 前端详情页突出展示“测试验收链接”。
+8. 测试点击链接验收后，可以选择“验收通过”或“验收不通过”。
+9. 验收不通过时，反馈进入下一轮 Agent Prompt。
+10. 增加旧预览目录清理说明，暂时可以手动清理。
 
 ### 验收标准
 
-- 至少一个演示项目可以自动生成可打开的预览环境。
-- 测试无需拉代码、无需切分支、无需本地启动项目。
-- 部署失败时不会阻塞人工兜底。
-- 平台从“自动修复”升级为“自动修复 + 自动交付可验收环境”。
+- 至少一个前端演示项目可以自动生成真实可打开的预览链接。
+- 预览链接中的静态资源路径正确，不出现 `/assets` 串到其他预览的问题。
+- 测试无需拉代码、切分支或本地启动项目。
+- 验收通过后 Bug 完成闭环。
+- 验收不通过后可以保存反馈并重新触发 Agent。
+- 预览部署失败时仍可以人工补填 `previewUrl` 继续流程。
 
 ### 可合并产物
 
-- 测试可直接验收的自动化闭环初版。
-- 系统核心价值开始体现：减少研发/测试沟通。
+- 前端项目的“自动修复 + 自动生成验收链接 + 测试验收”闭环完成。
+- MVP 核心价值可以演示：减少研发/测试沟通。
 
 ## 17. Phase 14：MVP 收口与演示用例
 
@@ -574,8 +643,8 @@ PR/Review 链接仍然保留，但它是研发兜底 Review 入口，不是测�
 | 10 | Phase 9 | 是 | 修复分支交付 |
 | 11 | Phase 10 | 是 | 测试验收模型 |
 | 12 | Phase 11 | 是 | 手动验收链接闭环 |
-| 13 | Phase 12 | 是 | 预览部署适配器 |
-| 14 | Phase 13 | 是 | 自动预览部署 MVP |
+| 13 | Phase 12 | 是 | 前端静态预览部署 |
+| 14 | Phase 13 | 是 | Nginx 预览验收闭环 |
 | 15 | Phase 14 | 是 | MVP 收口 |
 
 ## 19. 每个 Phase 的交付模板
@@ -613,4 +682,4 @@ MVP 完成后再考虑以下增强，避免前期过度设计：
 8. 多模型或多执行器支持。
 9. 工作区生命周期管理：支持手动清理、定期清理、失败任务保留策略，以及 `AUTOFIX_WORKSPACE_RETENTION_DAYS`、`AUTOFIX_WORKSPACE_ROOT` 等配置。
 10. GitHub/GitLab API 自动创建真实 PR，并把真实 `/pull/:id` 或 Merge Request URL 写入 `reviewUrl`。
-11. Docker 临时验收环境，支持前后端、数据库和种子数据一体化预览。
+11. 后续如需覆盖后端或全栈项目，再评估 Docker 临时验收环境；当前 MVP 不纳入。
