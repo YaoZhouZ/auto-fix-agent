@@ -35,7 +35,7 @@ export type Bug = {
   actualResult: string;
   environment: string;
   projectKey: string;
-  repoUrl: string;
+  repoUrl?: string;
   targetBranch: string;
   status: BugStatus;
   retryCount: number;
@@ -65,7 +65,7 @@ export type CreateBugPayload = {
   actualResult: string;
   environment: string;
   projectKey: string;
-  repoUrl: string;
+  repoUrl?: string;
   targetBranch: string;
   maxRetries: number;
 };

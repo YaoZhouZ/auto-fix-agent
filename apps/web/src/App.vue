@@ -10,6 +10,7 @@ const route = useRoute();
 const auth = useAuth();
 const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
 const isLoginRoute = computed(() => route.name === 'login');
+const isProjectRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('project'));
 </script>
 
 <template>
@@ -47,7 +48,12 @@ const isLoginRoute = computed(() => route.name === 'login');
       <div class="grid gap-4">
         <component
           :is="Component"
-          v-if="bugWorkspace.currentView.value === 'list'"
+          v-if="isProjectRoute"
+        />
+
+        <component
+          :is="Component"
+          v-else-if="bugWorkspace.currentView.value === 'list'"
           :bugs="bugWorkspace.bugs.value"
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
@@ -62,6 +68,7 @@ const isLoginRoute = computed(() => route.name === 'login');
           v-else-if="bugWorkspace.currentView.value === 'create'"
           :form="bugWorkspace.form"
           :is-submitting="bugWorkspace.isSubmitting.value"
+          :projects="bugWorkspace.projects.value"
           @navigate="bugWorkspace.navigateTo"
           @reset="bugWorkspace.resetForm"
           @submit="bugWorkspace.submitBug"
@@ -73,6 +80,7 @@ const isLoginRoute = computed(() => route.name === 'login');
           :form="bugWorkspace.form"
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
+          :projects="bugWorkspace.projects.value"
           @navigate="bugWorkspace.navigateTo"
           @reset="bugWorkspace.resetEditForm"
           @submit="bugWorkspace.submitBugUpdate"

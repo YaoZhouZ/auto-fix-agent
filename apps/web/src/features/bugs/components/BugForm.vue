@@ -1,18 +1,34 @@
 <script setup lang="ts">
 import type { CreateBugPayload } from '../../../types/bugs';
+import type { Project } from '../../../types/projects';
 
-defineProps<{
+const props = defineProps<{
   form: CreateBugPayload;
   isSubmitting: boolean;
   submitLabel: string;
   submittingLabel: string;
   resetLabel?: string;
+  projects: Project[];
 }>();
 
 const emit = defineEmits<{
   submit: [];
   reset: [];
 }>();
+
+function handleProjectChange(projectKey: string) {
+  props.form.projectKey = projectKey;
+  const project = props.projects.find((item) => item.projectKey === projectKey);
+  if (!project) {
+    return;
+  }
+
+  props.form.repoUrl = project.repoUrl;
+  if (!props.form.targetBranch || props.form.targetBranch === 'main') {
+    props.form.targetBranch = project.defaultBranch;
+  }
+}
+
 </script>
 
 <template>
@@ -45,8 +61,21 @@ const emit = defineEmits<{
 
     <div class="grid grid-cols-3 gap-4 max-lg:grid-cols-1">
       <div class="grid gap-2">
-        <label class="text-sm text-slate-700 font-medium" for="bug-project">项目标识</label>
-        <input id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        <label class="text-sm text-slate-700 font-medium" for="bug-project">所属项目</label>
+        <select
+          v-if="projects.length"
+          id="bug-project"
+          class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
+          :value="form.projectKey"
+          required
+          @change="handleProjectChange(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="" disabled>请选择项目</option>
+          <option v-for="project in projects" :key="project.projectKey" :value="project.projectKey">
+            {{ project.name }}（{{ project.projectKey }}）
+          </option>
+        </select>
+        <input v-else id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
       </div>
       <div class="grid gap-2">
         <label class="text-sm text-slate-700 font-medium" for="bug-branch">目标分支</label>

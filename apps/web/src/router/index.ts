@@ -5,6 +5,9 @@ import BugCreatePage from '../features/bugs/pages/BugCreatePage.vue';
 import BugDetailPage from '../features/bugs/pages/BugDetailPage.vue';
 import BugEditPage from '../features/bugs/pages/BugEditPage.vue';
 import BugListPage from '../features/bugs/pages/BugListPage.vue';
+import ProjectDetailPage from '../features/projects/pages/ProjectDetailPage.vue';
+import ProjectFormPage from '../features/projects/pages/ProjectFormPage.vue';
+import ProjectListPage from '../features/projects/pages/ProjectListPage.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -23,6 +26,30 @@ export const router = createRouter({
       path: '/bugs',
       name: 'bugs-list',
       component: BugListPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects',
+      name: 'projects-list',
+      component: ProjectListPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/new',
+      name: 'project-create',
+      component: ProjectFormPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/:projectKey',
+      name: 'project-detail',
+      component: ProjectDetailPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/:projectKey/edit',
+      name: 'project-edit',
+      component: ProjectFormPage,
       meta: { requiresAuth: true },
     },
     {

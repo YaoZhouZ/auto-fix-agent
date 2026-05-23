@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码进入产品体验改造 PX-0.5：Bug 报告人与经办人阶段，已新增登录用户身份、Bug 报告人/经办人字段、个人工作视图筛选和管理员指派经办人能力。
+当前代码进入产品体验改造 PX-1：项目管理模型阶段，已新增数据库项目配置、项目管理页面、数据库优先 projects.json 兜底解析，以及 Bug 表单项目选择能力。
 
 ## 技术栈
 
@@ -321,6 +321,15 @@ pnpm build:web
 - 新增 `PATCH /api/bugs/:id/assignee`，管理员可指派或清空经办人。
 - 前端列表增加“全部 / 我报告的 / 指派给我的 / 待我验收”筛选，并展示报告人、经办人摘要。
 - 前端详情页展示报告人和经办人，管理员可直接修改经办人。
+
+## PX-1 交付内容
+
+- 新增 `Project` 数据模型，维护 `projectKey`、项目名称、仓库地址、默认分支、验证命令、预览配置和启用状态。
+- 新增项目管理 API：`GET /api/projects`、`GET /api/projects/enabled`、`GET /api/projects/:projectKey`、`POST /api/projects`、`PATCH /api/projects/:projectKey`。
+- 项目运行时配置改为数据库优先，未迁移的项目继续使用 `apps/server/config/projects.json` 兜底。
+- 禁用项目不允许继续提交新 Bug，避免 Agent 使用已下线项目配置。
+- 前端新增 `#/projects`、`#/projects/new`、`#/projects/:projectKey`、`#/projects/:projectKey/edit` 项目管理页面。
+- Bug 表单支持从启用项目中选择项目，并自动带出仓库地址和默认分支，目标分支仍允许手动调整。
 
 ## 静态预览联调
 

@@ -1,11 +1,13 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
+import { listEnabledProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
+import type { Project } from '../../../types/projects';
 import type { AgentRunnerType, Bug, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
-type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit';
+type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit' | 'projects';
 type ToastTone = 'success' | 'error';
 type ToastMessage = { id: string; message: string; tone: ToastTone };
 
@@ -36,6 +38,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   const bugs = ref<Bug[]>([]);
   const selectedBug = ref<Bug | null>(null);
   const users = ref<AuthUser[]>([]);
+  const projects = ref<Project[]>([]);
   const bugListScope = ref<BugListScope>('ALL');
   const route = useRoute();
   const router = useRouter();
@@ -47,6 +50,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   let eventSource: EventSource | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
+    if (typeof route.name === 'string' && route.name.startsWith('project')) {
+      return 'projects';
+    }
+
     if (route.name === 'bug-create') {
       return 'create';
     }
@@ -80,6 +87,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
         bugs.value = [];
         selectedBug.value = null;
         users.value = [];
+        projects.value = [];
         bugListScope.value = 'ALL';
         closeEventSource();
         return;
@@ -316,10 +324,16 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     clearMessages();
     closeEventSource();
 
+    if (currentView.value === 'projects') {
+      selectedBug.value = null;
+      return;
+    }
+
     if (currentView.value === 'detail' || currentView.value === 'edit') {
       await Promise.all([
         loadBugDetail(selectedBugId.value, true, currentView.value === 'edit'),
         loadAssignableUsers(),
+        loadProjectOptions(),
       ]);
       return;
     }
@@ -328,6 +342,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     if (currentView.value === 'create') {
       resetForm();
+      await loadProjectOptions();
       return;
     }
 
@@ -360,6 +375,14 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       users.value = (await listUsers()).filter((user) => user.enabled);
     } catch {
       users.value = [];
+    }
+  }
+
+  async function loadProjectOptions() {
+    try {
+      projects.value = await listEnabledProjects();
+    } catch {
+      projects.value = [];
     }
   }
 
@@ -498,6 +521,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     bugs,
     selectedBug,
     users,
+    projects,
     bugListScope,
     form,
     currentView,

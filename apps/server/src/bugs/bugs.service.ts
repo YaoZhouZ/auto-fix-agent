@@ -23,10 +23,26 @@ export class BugsService {
     private readonly mergeDeliveryService: MergeDeliveryService,
   ) {}
 
-  create(createBugDto: CreateBugDto, currentUser: AuthUser) {
+  async create(createBugDto: CreateBugDto, currentUser: AuthUser) {
+    const runtimeProject = await this.projectsService.resolveRuntimeConfig({
+      projectKey: createBugDto.projectKey,
+      repoUrl: createBugDto.repoUrl || '',
+      targetBranch: createBugDto.targetBranch,
+    });
+
+    if (!runtimeProject.enabled) {
+      throw new BadRequestException(`项目 ${createBugDto.projectKey} 已禁用，不能继续提交新 Bug`);
+    }
+
+    if (!runtimeProject.repoUrl) {
+      throw new BadRequestException('目标仓库不能为空，请先维护项目仓库或在 Bug 中填写仓库地址');
+    }
+
     return this.prisma.bug.create({
       data: {
         ...createBugDto,
+        repoUrl: runtimeProject.repoUrl,
+        targetBranch: createBugDto.targetBranch || runtimeProject.defaultBranch,
         reporterId: currentUser.id,
       },
       include: this.bugInclude(),
@@ -267,7 +283,7 @@ export class BugsService {
   }
 
   private async cleanupBugArtifacts(bug: Bug) {
-    const runtimeProject = this.projectsService.resolveRuntimeConfig({
+    const runtimeProject = await this.projectsService.resolveRuntimeConfig({
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
       targetBranch: bug.targetBranch,

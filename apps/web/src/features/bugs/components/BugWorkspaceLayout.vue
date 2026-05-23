@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { AuthUser, UserRole } from '../../../types/auth';
 
 const props = defineProps<{
-  currentView: 'list' | 'create' | 'detail' | 'edit';
+  currentView: 'list' | 'create' | 'detail' | 'edit' | 'projects';
   currentUser: AuthUser | null;
 }>();
 
@@ -171,12 +171,22 @@ function getCachedAvatarColor(username: string) {
           <button
             :class="[
               'rounded-md px-3 py-2 text-left text-sm font-medium',
-              currentView === 'list' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
+              currentView !== 'projects' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
             ]"
             type="button"
             @click="emit('navigate', '/bugs')"
           >
-            Bug 列表
+            Bug 工作台
+          </button>
+          <button
+            :class="[
+              'rounded-md px-3 py-2 text-left text-sm font-medium',
+              currentView === 'projects' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
+            ]"
+            type="button"
+            @click="emit('navigate', '/projects')"
+          >
+            项目管理
           </button>
         </nav>
       </aside>

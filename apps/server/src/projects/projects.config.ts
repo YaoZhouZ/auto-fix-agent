@@ -17,10 +17,13 @@ export type PreviewConfig = {
 
 export type ProjectConfig = {
   projectKey: string;
+  name?: string;
+  description?: string;
   repoUrl: string;
   defaultBranch: string;
   validationCommands: string[];
   preview?: PreviewConfig;
+  enabled?: boolean;
 };
 
 export function loadProjectConfigs() {

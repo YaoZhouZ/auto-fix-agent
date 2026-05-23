@@ -29,9 +29,10 @@ export class CreateBugDto {
   @MinLength(1)
   projectKey!: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  repoUrl!: string;
+  repoUrl?: string;
 
   @IsString()
   @MinLength(1)

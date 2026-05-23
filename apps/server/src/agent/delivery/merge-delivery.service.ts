@@ -48,6 +48,12 @@ export class MergeDeliveryService {
       throw new BadRequestException('验收通过失败：缺少成功 AgentRun 工作区，需要人工介入');
     }
 
+    const runtimeProject = await this.projectsService.resolveRuntimeConfig({
+      projectKey: bug.projectKey,
+      repoUrl: bug.repoUrl,
+      targetBranch: bug.targetBranch,
+    });
+
     const input = {
       bugId: bug.id,
       runId: run.id,
@@ -55,11 +61,7 @@ export class MergeDeliveryService {
       targetBranch: bug.targetBranch,
       branchName: bug.branchName,
       title: bug.title,
-      validationCommands: this.projectsService.resolveRuntimeConfig({
-        projectKey: bug.projectKey,
-        repoUrl: bug.repoUrl,
-        targetBranch: bug.targetBranch,
-      }).validationCommands,
+      validationCommands: runtimeProject.validationCommands,
     };
 
     try {

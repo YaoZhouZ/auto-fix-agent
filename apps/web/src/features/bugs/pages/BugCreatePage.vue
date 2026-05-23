@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import BugForm from '../components/BugForm.vue';
 import type { CreateBugPayload } from '../../../types/bugs';
+import type { Project } from '../../../types/projects';
 
 defineProps<{
   form: CreateBugPayload;
   isSubmitting: boolean;
+  projects: Project[];
 }>();
 
 const emit = defineEmits<{
@@ -33,6 +35,7 @@ const emit = defineEmits<{
     <BugForm
       :form="form"
       :is-submitting="isSubmitting"
+      :projects="projects"
       submit-label="提交 Bug"
       submitting-label="提交中..."
       @reset="emit('reset')"

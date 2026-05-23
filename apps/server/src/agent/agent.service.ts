@@ -74,7 +74,7 @@ export class AgentService {
     const runId = crypto.randomUUID();
     const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
     const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
-    const runtimeProject = this.resolveRuntimeProject(bug);
+    const runtimeProject = await this.resolveRuntimeProject(bug);
     const runner = startAgentDto.runner ?? 'MOCK';
     const prompt = this.promptBuilder.build({
       ...bug,
