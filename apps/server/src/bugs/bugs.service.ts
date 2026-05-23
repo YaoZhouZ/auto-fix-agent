@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugStatus, QaStatus } from '@prisma/client';
+import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
@@ -16,6 +17,7 @@ export class BugsService {
     private readonly prisma: PrismaService,
     private readonly projectsService: ProjectsService,
     private readonly previewDeploymentService: PreviewDeploymentService,
+    private readonly mergeDeliveryService: MergeDeliveryService,
   ) {}
 
   create(createBugDto: CreateBugDto) {
@@ -115,7 +117,9 @@ export class BugsService {
       throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
     }
 
-    return this.prisma.bug.update({
+    await this.mergeDeliveryService.mergeAcceptedBug(bug);
+
+    await this.prisma.bug.update({
       where: { id },
       data: {
         status: BugStatus.RESOLVED,
@@ -123,6 +127,8 @@ export class BugsService {
         qaFeedback: null,
       },
     });
+
+    return this.findOne(id);
   }
 
   async rejectQa(id: string, rejectQaDto: RejectQaDto) {

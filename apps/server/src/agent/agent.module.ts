@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ProjectsModule } from '../projects/projects.module';
 import { AgentEventsService } from './agent-events.service';
 import { DeliveryService } from './delivery/delivery.service';
+import { MergeDeliveryService } from './delivery/merge-delivery.service';
 import { AgentService } from './agent.service';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { PreviewAdapterService } from './preview/preview-adapter.service';
@@ -14,6 +15,7 @@ import { WorkspaceService } from './workspace/workspace.service';
   providers: [
     AgentEventsService,
     DeliveryService,
+    MergeDeliveryService,
     WorkspaceService,
     PromptBuilderService,
     PreviewDeploymentService,
@@ -21,6 +23,6 @@ import { WorkspaceService } from './workspace/workspace.service';
     CodexExecRunnerService,
     AgentService,
   ],
-  exports: [AgentEventsService, AgentService, PreviewDeploymentService],
+  exports: [AgentEventsService, AgentService, PreviewDeploymentService, MergeDeliveryService],
 })
 export class AgentModule {}

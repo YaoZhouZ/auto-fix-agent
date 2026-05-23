@@ -176,7 +176,7 @@ export function useBugWorkspace() {
 
     try {
       selectedBug.value = await acceptQa(selectedBug.value.id);
-      showToast('测试验收已通过', 'success');
+      showToast('测试验收已通过，修复已合并到目标分支', 'success');
       closeEventSource();
     } catch (error) {
       setError(error);

@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 14：Nginx 静态预览联调与验收闭环阶段，已提供本地静态预览服务用于模拟 Nginx 访问，支持测试直接打开 `previewUrl` 验收 Agent 修复结果。下一阶段将进入 Phase 15：MVP 收口与演示用例。
+当前代码处于 Phase 14.1：验收通过后的自动合并与清理阶段，测试点击“验收通过”后会自动合并修复分支到目标分支、推送目标分支、清理远端修复分支和本地工作区。下一阶段将进入 Phase 14.2：Git 冲突的 AI 自动修复。
 
 ## 技术栈
 
@@ -251,6 +251,22 @@ pnpm build:web
 - README 增加本地预览联调步骤、Nginx 示例和常见访问失败排查。
 - 已用真实生成的 `previewUrl` 验证本地静态访问链路。
 
+## Phase 14.1 交付内容
+
+- 新增 `MergeDeliveryService`，在 QA 验收通过时执行最终 Git 交付。
+- `POST /api/bugs/:id/qa/accept` 会先合并 `branchName` 到 `targetBranch`，再更新为 `RESOLVED/ACCEPTED`。
+- 合并前执行 `git fetch origin`、切换目标分支并 `git pull --ff-only origin {targetBranch}`。
+- 合并成功后 push 目标分支，并尝试删除远端修复分支；删除失败会写入 AgentRun 日志但不回滚已合并结果。
+- 成功闭环后尽力清理 `/tmp/autofix/{bugId}` 工作区；清理失败只记录日志，不阻断验收通过。
+- 合并冲突、pull 失败或 push 失败时，不标记 `RESOLVED/ACCEPTED`，前端会展示失败原因供人工介入。
+
+## Phase 14.2 计划内容
+
+- 当 `git merge` 产生冲突时，系统自动收集冲突文件、`git status` 和相关 diff。
+- 调用 Codex CLI 只处理冲突文件，不允许顺手重构无关代码。
+- AI 修复后继续执行 `git add`、`merge --continue` 和验证命令。
+- 连续失败超过阈值后转人工介入，避免无限循环。
+
 ## 静态预览联调
 
 Phase 14 本地可以用内置静态服务模拟 Nginx 预览访问。Agent 生成的预览产物默认发布到 `/tmp/autofix-previews/previews/{previewId}`，对应访问地址为 `http://localhost:8080/previews/{previewId}/`。
@@ -317,4 +333,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 15：MVP 收口与演示用例，重点完善快速启动、常见失败排查和稳定演示样例。
+下一阶段进入 Phase 14.2：Git 冲突的 AI 自动修复，重点在自动合并出现冲突时调用 Codex CLI 修复冲突文件，并在验证通过后继续完成交付。
