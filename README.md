@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 7：Codex Exec Runner 阶段，已具备真实 `codex exec` 调用、Prompt 组装、JSONL 日志采集和最终摘要保存能力。
+当前代码处于 Phase 8：验证命令与自愈重试阶段，已具备 Codex 后 diff 判空、验证命令执行、失败回滚和有限重试能力。
 
 ## 技术栈
 
@@ -171,6 +171,16 @@ pnpm build:web
 - 前端详情页增加“真实 Codex 执行”入口。
 - Mock Runner 保留为可演示兜底。
 
+## Phase 8 交付内容
+
+- Codex 执行后使用 `git status --short` 判断是否产生代码变更。
+- 未产生代码变更时标记本轮失败，并触发下一轮重试。
+- 从项目配置读取 `validationCommands` 并在工作区执行验证命令。
+- 验证失败时收集 stdout/stderr 到 `AgentRun.logs`。
+- 每轮失败后执行 `git reset --hard` 和 `git clean -fd` 回滚工作区。
+- 下一轮 Prompt 会附加上一轮失败信息。
+- 达到 `maxRetries` 后将 `Bug` 和 `AgentRun` 标记为 `FAILED`。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -178,7 +188,7 @@ pnpm build:web
 - `projectKey`：项目标识。
 - `repoUrl`：默认仓库地址，可为空；为空时使用 Bug 提交时的 `repoUrl`。
 - `defaultBranch`：默认目标分支。
-- `validationCommands`：后续 Phase 8 使用的验证命令列表。
+- `validationCommands`：Codex 修复后执行的验证命令列表。
 
 Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
@@ -192,4 +202,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 8：验证命令与自愈重试，重点执行项目验证命令并在失败时有限重试。
+下一阶段进入 Phase 9：提交分支与 PR 链接，重点提交修复分支并创建真实 PR。

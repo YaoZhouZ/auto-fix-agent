@@ -39,3 +39,7 @@ export function runCommand(command: string, args: string[], options: RunCommandO
     });
   });
 }
+
+export function runShellCommand(command: string, options: RunCommandOptions = {}) {
+  return runCommand('/bin/sh', ['-lc', command], options);
+}

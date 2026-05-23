@@ -326,6 +326,13 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 
 ## 11. Phase 8：验证命令与自愈重试
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已在 Codex 执行后增加 `git status --short` 变更判空，未产生代码变更会作为失败进入下一轮重试；已从项目配置读取 `validationCommands` 并在工作区执行验证命令，验证 stdout/stderr 会写入 `AgentRun.logs` 并通过 SSE 展示。每轮失败后执行 `git reset --hard` 和 `git clean -fd` 回滚工作区，下一轮 Prompt 会附加上一轮失败信息；达到 `maxRetries` 后将 `Bug` 和 `AgentRun` 标记为 `FAILED`。已用短超时验证失败重试与回滚链路，并验证 Mock Runner 成功路径未受影响。
+
+
 ### 目标
 
 在 Codex 修改代码后，执行外层验证，并在失败时进行有限重试。

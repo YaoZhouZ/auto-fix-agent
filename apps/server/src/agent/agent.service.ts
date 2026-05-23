@@ -7,7 +7,7 @@ import { AgentEventsService } from './agent-events.service';
 import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
-import { runCommand } from './workspace/command-runner';
+import { runCommand, runShellCommand } from './workspace/command-runner';
 import { WorkspaceService } from './workspace/workspace.service';
 
 const MOCK_STEPS = [
@@ -15,7 +15,6 @@ const MOCK_STEPS = [
   '读取项目配置和目标分支信息',
   '组装 Codex CLI Prompt',
   '模拟执行代码定位和修复',
-  '模拟运行验证命令',
 ];
 
 type AgentBug = {
@@ -29,6 +28,7 @@ type AgentBug = {
   projectKey: string;
   repoUrl: string;
   targetBranch: string;
+  maxRetries: number;
 };
 
 type RuntimeProject = {
@@ -163,7 +163,14 @@ export class AgentService {
       await this.appendRunLog(input.runId, input.bug.id, `工作区已准备完成：${workspace.repoPath}`);
 
       if (input.runner === 'CODEX') {
-        await this.runCodexAgent(input.bug.id, input.runId, workspace.repoPath, input.prompt);
+        await this.runCodexAgent({
+          bugId: input.bug.id,
+          runId: input.runId,
+          workspacePath: workspace.repoPath,
+          prompt: input.prompt,
+          validationCommands: input.runtimeProject.validationCommands,
+          maxAttempts: input.bug.maxRetries,
+        });
         return;
       }
 
@@ -188,22 +195,69 @@ export class AgentService {
     await this.completeRun(bugId, runId, 'Mock Agent 已完成缺陷分析、代码修复和验证。');
   }
 
-  private async runCodexAgent(bugId: string, runId: string, workspacePath: string, prompt: string) {
-    const result = await this.codexExecRunner.run({
-      workspacePath,
-      prompt,
-      onLog: (message) => this.appendRunLog(runId, bugId, message),
-    });
+  private async runCodexAgent(input: {
+    bugId: string;
+    runId: string;
+    workspacePath: string;
+    prompt: string;
+    validationCommands: string[];
+    maxAttempts: number;
+  }) {
+    const maxAttempts = Math.max(1, input.maxAttempts || 1);
+    let lastFailure = '';
 
-    if (result.exitCode !== 0) {
-      const reason = result.timedOut
-        ? `Codex Exec 执行超时，退出码：${result.exitCode}`
-        : `Codex Exec 执行失败，退出码：${result.exitCode}`;
-      await this.failRun(bugId, runId, reason);
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      await this.appendRunLog(input.runId, input.bugId, `开始 Codex 修复尝试 ${attempt}/${maxAttempts}`);
+
+      const prompt = lastFailure
+        ? `${input.prompt}
+
+[上一轮失败信息]
+${lastFailure}
+请基于失败原因重新修复。`
+        : input.prompt;
+
+      const result = await this.codexExecRunner.run({
+        workspacePath: input.workspacePath,
+        prompt,
+        onLog: (message) => this.appendRunLog(input.runId, input.bugId, message),
+      });
+
+      if (result.exitCode !== 0) {
+        lastFailure = result.timedOut
+          ? `Codex Exec 执行超时，退出码：${result.exitCode}`
+          : `Codex Exec 执行失败，退出码：${result.exitCode}`;
+        await this.appendRunLog(input.runId, input.bugId, lastFailure);
+        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        continue;
+      }
+
+      const changedFiles = await this.collectChangedFilesByWorkspace(input.workspacePath);
+      if (changedFiles.length === 0) {
+        lastFailure = 'Codex Exec 未产生任何代码变更';
+        await this.appendRunLog(input.runId, input.bugId, lastFailure);
+        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        continue;
+      }
+
+      const validationResult = await this.runValidationCommands(
+        input.runId,
+        input.bugId,
+        input.workspacePath,
+        input.validationCommands,
+      );
+
+      if (!validationResult.success) {
+        lastFailure = validationResult.message;
+        await this.resetWorkspace(input.runId, input.bugId, input.workspacePath);
+        continue;
+      }
+
+      await this.completeRun(input.bugId, input.runId, result.lastMessage || 'Codex Exec 已完成修复。');
       return;
     }
 
-    await this.completeRun(bugId, runId, result.lastMessage || 'Codex Exec 已完成修复。');
+    await this.failRun(input.bugId, input.runId, lastFailure || 'Codex Exec 达到最大重试次数后仍未成功');
   }
 
   private async completeRun(bugId: string, runId: string, summary: string) {
@@ -327,6 +381,65 @@ export class AgentService {
     return result.stdout
       .split('\n')
       .map((file) => file.trim())
+      .filter(Boolean);
+  }
+
+  private async runValidationCommands(
+    runId: string,
+    bugId: string,
+    workspacePath: string,
+    validationCommands: string[],
+  ) {
+    if (validationCommands.length === 0) {
+      await this.appendRunLog(runId, bugId, '未配置验证命令，跳过外层验证');
+      return { success: true, message: '未配置验证命令' };
+    }
+
+    for (const command of validationCommands) {
+      await this.appendRunLog(runId, bugId, `执行验证命令：${command}`);
+
+      try {
+        const result = await runShellCommand(command, { cwd: workspacePath });
+        if (result.stdout.trim()) {
+          await this.appendRunLog(runId, bugId, `[validation:stdout] ${result.stdout.trim()}`);
+        }
+        if (result.stderr.trim()) {
+          await this.appendRunLog(runId, bugId, `[validation:stderr] ${result.stderr.trim()}`);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `验证命令失败：${command}`;
+        await this.appendRunLog(runId, bugId, message);
+        return { success: false, message };
+      }
+    }
+
+    await this.appendRunLog(runId, bugId, '所有验证命令执行通过');
+    return { success: true, message: '验证通过' };
+  }
+
+  private async resetWorkspace(runId: string, bugId: string, workspacePath: string) {
+    await this.appendRunLog(runId, bugId, '回滚工作区到本轮初始状态');
+
+    try {
+      await runCommand('git', ['reset', '--hard'], { cwd: workspacePath });
+      await runCommand('git', ['clean', '-fd'], { cwd: workspacePath });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '工作区回滚失败';
+      await this.appendRunLog(runId, bugId, message);
+    }
+  }
+
+  private async collectChangedFilesByWorkspace(workspacePath: string) {
+    const result = await runCommand('git', ['status', '--short'], { cwd: workspacePath }).catch(() => ({
+      stdout: '',
+      stderr: '',
+    }));
+
+    return result.stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => line.replace(/^..\s+/, '').replace(/^.* -> /, '').trim())
       .filter(Boolean);
   }
 
