@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ProjectsModule } from '../projects/projects.module';
 import { AgentEventsService } from './agent-events.service';
 import { DeliveryService } from './delivery/delivery.service';
+import { MergeConflictFixService } from './delivery/merge-conflict-fix.service';
 import { MergeDeliveryService } from './delivery/merge-delivery.service';
 import { AgentService } from './agent.service';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
@@ -16,6 +17,7 @@ import { WorkspaceService } from './workspace/workspace.service';
     AgentEventsService,
     DeliveryService,
     MergeDeliveryService,
+    MergeConflictFixService,
     WorkspaceService,
     PromptBuilderService,
     PreviewDeploymentService,

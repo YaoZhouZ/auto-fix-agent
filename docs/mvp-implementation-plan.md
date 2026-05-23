@@ -848,6 +848,12 @@ PENDING_QA
 
 ## 19. Phase 14.2：Git 冲突的 AI 自动修复
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已新增 `MergeConflictFixService`，`MergeDeliveryService` 在 `git merge` 失败后会检测未合并冲突文件；若存在可自动处理的文本冲突，则收集 `git status --short`、combined diff 和冲突文件内容，调用 Codex CLI 进行最多 `MERGE_CONFLICT_FIX_MAX_ATTEMPTS` 次冲突修复。AI 只允许处理冲突文件，不允许提交、push 或删除分支；平台会在冲突标记清除后执行 `git add`、项目验证命令和 merge commit，然后继续 push 目标分支、删除远端修复分支和清理工作区。锁文件、二进制文件和所有 `.env*` 敏感文件冲突会直接转人工；AI 修复后会对非冲突文件做快照对比，发现冲突范围外文件被修改时终止自动修复。已通过 `pnpm build` 验证编译链路。
+
 ### 背景
 
 在 Phase 14.1 的自动合并流程中，如果修复分支和目标分支同时修改了同一片代码，`git merge` 可能会产生冲突。对于这类冲突，完全交给系统人工处理会削弱自动化价值；但如果完全让系统盲目重试，也容易进入死循环或引入错误合并。

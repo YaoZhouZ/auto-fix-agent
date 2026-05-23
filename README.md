@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 14.1：验收通过后的自动合并与清理阶段，测试点击“验收通过”后会自动合并修复分支到目标分支、推送目标分支、清理远端修复分支和本地工作区。下一阶段将进入 Phase 14.2：Git 冲突的 AI 自动修复。
+当前代码处于 Phase 14.2：Git 冲突的 AI 自动修复阶段，验收通过自动合并遇到冲突时会收集冲突上下文并调用 Codex CLI 尝试修复，验证通过后继续完成目标分支推送和清理。下一阶段将进入 Phase 15：MVP 收口与演示用例。
 
 ## 技术栈
 
@@ -260,12 +260,15 @@ pnpm build:web
 - 成功闭环后尽力清理 `/tmp/autofix/{bugId}` 工作区；清理失败只记录日志，不阻断验收通过。
 - 合并冲突、pull 失败或 push 失败时，不标记 `RESOLVED/ACCEPTED`，前端会展示失败原因供人工介入。
 
-## Phase 14.2 计划内容
+## Phase 14.2 交付内容
 
-- 当 `git merge` 产生冲突时，系统自动收集冲突文件、`git status` 和相关 diff。
-- 调用 Codex CLI 只处理冲突文件，不允许顺手重构无关代码。
-- AI 修复后继续执行 `git add`、`merge --continue` 和验证命令。
-- 连续失败超过阈值后转人工介入，避免无限循环。
+- 新增 `MergeConflictFixService`，专门处理最终交付阶段的 Git 合并冲突。
+- 当 `git merge` 产生冲突时，系统自动收集冲突文件、`git status --short`、combined diff 和冲突文件内容。
+- 调用 Codex CLI 只处理冲突文件，不允许 push、提交、删分支或顺手重构无关代码。
+- AI 修复后由平台执行 `git add`、验证命令和 merge commit，然后继续 push 目标分支。
+- 冲突修复最多重试 `MERGE_CONFLICT_FIX_MAX_ATTEMPTS` 次，默认 2 次；超过后转人工介入。
+- 二进制文件、锁文件和所有 `.env*` 敏感文件冲突会拒绝 AI 自动修复。
+- AI 修复后会校验非冲突文件快照，若冲突范围外文件被修改则终止自动修复并转人工。
 
 ## 静态预览联调
 
@@ -333,4 +336,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 14.2：Git 冲突的 AI 自动修复，重点在自动合并出现冲突时调用 Codex CLI 修复冲突文件，并在验证通过后继续完成交付。
+下一阶段进入 Phase 15：MVP 收口与演示用例，重点完善快速启动、常见失败排查、稳定演示样例和端到端验收脚本。

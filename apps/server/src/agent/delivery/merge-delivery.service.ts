@@ -2,7 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { AgentRunStatus, Bug } from '@prisma/client';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ProjectsService } from '../../projects/projects.service';
 import { AgentEventsService } from '../agent-events.service';
+import { MergeConflictFixService } from './merge-conflict-fix.service';
 import { runCommand } from '../workspace/command-runner';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -20,6 +22,8 @@ export class MergeDeliveryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentEvents: AgentEventsService,
+    private readonly projectsService: ProjectsService,
+    private readonly mergeConflictFixService: MergeConflictFixService,
   ) {}
 
   async mergeAcceptedBug(bug: Bug): Promise<MergeDeliveryResult> {
@@ -50,6 +54,11 @@ export class MergeDeliveryService {
       targetBranch: bug.targetBranch,
       branchName: bug.branchName,
       title: bug.title,
+      validationCommands: this.projectsService.resolveRuntimeConfig({
+        projectKey: bug.projectKey,
+        repoUrl: bug.repoUrl,
+        targetBranch: bug.targetBranch,
+      }).validationCommands,
     };
 
     try {
@@ -59,11 +68,7 @@ export class MergeDeliveryService {
       await this.runGit(input, ['pull', '--ff-only', 'origin', input.targetBranch], `快进同步 origin/${input.targetBranch}`);
 
       const mergeRef = await this.resolveMergeRef(input);
-      await this.runGit(
-        input,
-        ['-c', 'user.name=AutoFix Agent', '-c', 'user.email=autofix-agent@example.local', 'merge', '--no-ff', mergeRef, '-m', this.buildMergeMessage(input)],
-        `合并修复分支 ${mergeRef}`,
-      );
+      await this.mergeBranch(input, mergeRef);
       await this.runGit(input, ['push', 'origin', input.targetBranch], `推送目标分支 ${input.targetBranch}`);
 
       const remoteBranchDeleted = await this.deleteRemoteBranch(input);
@@ -84,6 +89,47 @@ export class MergeDeliveryService {
       const message = error instanceof Error ? error.message : '最终交付失败';
       await this.appendRunLog(input, `最终交付失败：${message}`);
       throw new BadRequestException(`验收通过失败，代码未完成自动合并：${message}`);
+    }
+  }
+
+  private async mergeBranch(input: {
+    bugId: string;
+    runId: string;
+    workspacePath: string;
+    targetBranch: string;
+    branchName: string;
+    title: string;
+    validationCommands: string[];
+  }, mergeRef: string) {
+    const mergeMessage = this.buildMergeMessage(input);
+
+    try {
+      await this.runGit(
+        input,
+        ['-c', 'user.name=AutoFix Agent', '-c', 'user.email=autofix-agent@example.local', 'merge', '--no-ff', mergeRef, '-m', mergeMessage],
+        `合并修复分支 ${mergeRef}`,
+      );
+      return;
+    } catch (error) {
+      const hasConflicts = await this.mergeConflictFixService.hasUnmergedFiles(input.workspacePath);
+      if (!hasConflicts) {
+        throw error;
+      }
+
+      const message = error instanceof Error ? error.message : 'git merge 产生冲突';
+      await this.appendRunLog(input, `合并产生冲突，进入 AI 冲突修复流程：${message}`);
+      const result = await this.mergeConflictFixService.fix({
+        bugId: input.bugId,
+        runId: input.runId,
+        workspacePath: input.workspacePath,
+        targetBranch: input.targetBranch,
+        branchName: input.branchName,
+        mergeRef,
+        mergeMessage,
+        validationCommands: input.validationCommands,
+        onLog: (log) => this.appendRunLog(input, log),
+      });
+      await this.appendRunLog(input, `AI 冲突修复成功：attempts=${result.attempts}, files=${result.conflictFiles.join(', ')}`);
     }
   }
 
