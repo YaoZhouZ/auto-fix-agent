@@ -4,6 +4,7 @@ import { AgentEventsService } from './agent-events.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { AgentService } from './agent.service';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
+import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
 import { WorkspaceService } from './workspace/workspace.service';
 
@@ -14,9 +15,10 @@ import { WorkspaceService } from './workspace/workspace.service';
     DeliveryService,
     WorkspaceService,
     PromptBuilderService,
+    PreviewDeploymentService,
     CodexExecRunnerService,
     AgentService,
   ],
-  exports: [AgentEventsService, AgentService],
+  exports: [AgentEventsService, AgentService, PreviewDeploymentService],
 })
 export class AgentModule {}

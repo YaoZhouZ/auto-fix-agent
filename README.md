@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 11：手动预览链接与验收闭环阶段，已具备手动填写测试验收链接、QA 验收通过/不通过和反馈重试上下文能力。
+当前代码处于 Phase 12：前端静态预览配置与部署服务阶段，已具备静态预览构建、部署、自动回写 `previewUrl` 和删除清理能力。下一阶段将进入 Phase 13：AI 预览适配器与受控静态发布，让 Codex CLI 根据项目配置识别构建方式和静态产物目录，平台继续负责安全发布与验收链接生成。
 
 ## 技术栈
 
@@ -226,6 +226,14 @@ pnpm build:web
 - QA 验收不通过反馈会保存到 `qaFeedback`，再次触发 Agent 时会追加进 Prompt 的“上一轮测试反馈”。
 - 验收通过后 Bug 进入 `RESOLVED/ACCEPTED`，验收不通过后进入可重试的 `FAILED/REJECTED`。
 
+## Phase 12 交付内容
+
+- 扩展项目配置 `preview`，支持 `MANUAL` 与 `STATIC_NGINX` 两种预览模式。
+- 新增 `PreviewDeploymentService`，支持构建命令变量替换、静态产物校验、复制到独立预览目录并生成 `previewUrl`。
+- Codex 修复验证和分支交付成功后，会自动尝试静态预览部署；部署失败时不阻塞交付，可继续人工补填验收链接。
+- 删除 Bug 时会根据项目预览配置清理对应静态预览目录，并继续清理 `/tmp/autofix/{bugId}` 工作区。
+- `apps/server/config/projects.json` 增加 `static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -247,4 +255,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 12：前端静态预览配置与部署服务，重点实现自动构建静态预览并生成 `previewUrl`。
+下一阶段进入 Phase 13：AI 预览适配器与受控静态发布，重点解决不同前端项目构建命令和产物目录不一致的问题。Phase 14 再进行 Nginx 静态预览联调与真实验收闭环。

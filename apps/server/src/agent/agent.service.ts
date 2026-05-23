@@ -7,6 +7,7 @@ import { AgentEventsService } from './agent-events.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
+import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
 import { runCommand, runShellCommand } from './workspace/command-runner';
 import { WorkspaceService } from './workspace/workspace.service';
@@ -38,6 +39,7 @@ type RuntimeProject = {
   repoUrl: string;
   defaultBranch: string;
   validationCommands: string[];
+  preview?: import('../projects/projects.config').PreviewConfig;
 };
 
 @Injectable()
@@ -50,6 +52,7 @@ export class AgentService {
     private readonly promptBuilder: PromptBuilderService,
     private readonly codexExecRunner: CodexExecRunnerService,
     private readonly deliveryService: DeliveryService,
+    private readonly previewDeploymentService: PreviewDeploymentService,
   ) {}
 
   async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
@@ -178,6 +181,7 @@ export class AgentService {
           workspacePath: workspace.repoPath,
           prompt: input.prompt,
           validationCommands: input.runtimeProject.validationCommands,
+          preview: input.runtimeProject.preview,
           maxAttempts: input.bug.maxRetries,
         });
         return;
@@ -211,6 +215,7 @@ export class AgentService {
     workspacePath: string;
     prompt: string;
     validationCommands: string[];
+    preview?: import('../projects/projects.config').PreviewConfig;
     maxAttempts: number;
   }) {
     const maxAttempts = Math.max(1, input.maxAttempts || 1);
@@ -263,14 +268,14 @@ ${lastFailure}
         continue;
       }
 
-      await this.completeRun(input.bug.id, input.runId, result.lastMessage || 'Codex Exec 已完成修复。', input.bug.title, input.branchName);
+      await this.completeRun(input.bug.id, input.runId, result.lastMessage || 'Codex Exec 已完成修复。', input.bug.title, input.branchName, input.preview);
       return;
     }
 
     await this.failRun(input.bug.id, input.runId, lastFailure || 'Codex Exec 达到最大重试次数后仍未成功');
   }
 
-  private async completeRun(bugId: string, runId: string, summary: string, bugTitle: string, branchName: string) {
+  private async completeRun(bugId: string, runId: string, summary: string, bugTitle: string, branchName: string, preview?: import('../projects/projects.config').PreviewConfig) {
     await this.appendRunLog(runId, bugId, summary);
     const run = await this.prisma.agentRun.findUnique({ where: { id: runId } });
     if (!run) {
@@ -289,6 +294,28 @@ ${lastFailure}
     await this.appendRunLog(runId, bugId, `修复分支已提交：${delivery.commitSha}`);
     await this.appendRunLog(runId, bugId, `PR 链接/分支：${delivery.prUrl}`);
 
+    let previewUrl: string | null = null;
+    try {
+      const previewResult = await this.previewDeploymentService.deploy({
+        preview,
+        workspacePath: run.workspacePath,
+        bugId,
+        runId,
+        branchName,
+        commitSha: delivery.commitSha,
+      });
+      for (const log of previewResult.logs) {
+        await this.appendRunLog(runId, bugId, log);
+      }
+      previewUrl = previewResult.previewUrl ?? null;
+      if (previewUrl) {
+        await this.appendRunLog(runId, bugId, `测试验收链接：${previewUrl}`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '预览部署失败';
+      await this.appendRunLog(runId, bugId, `预览部署失败，可人工补填验收链接：${message}`);
+    }
+
     await this.prisma.agentRun.update({
       where: { id: runId },
       data: {
@@ -305,6 +332,7 @@ ${lastFailure}
         branchName,
         commitSha: delivery.commitSha,
         reviewUrl: delivery.prUrl,
+        previewUrl,
         qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
         agentSummary: summary,

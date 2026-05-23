@@ -23,6 +23,7 @@ export class ProjectsService {
       repoUrl: projectConfig?.repoUrl || input.repoUrl,
       defaultBranch: projectConfig?.defaultBranch || input.targetBranch,
       validationCommands: projectConfig?.validationCommands?.filter(Boolean) || [],
+      preview: projectConfig?.preview,
     } satisfies ProjectConfig;
   }
 }

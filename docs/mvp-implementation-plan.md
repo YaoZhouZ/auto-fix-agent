@@ -525,6 +525,12 @@ Phase 10 已经把产品语义调整为“测试验收闭环”，但当前前�
 
 ## 15. Phase 12：前端静态预览配置与部署服务
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已扩展项目配置 `preview`，支持 `MANUAL` 与 `STATIC_NGINX`；新增 `PreviewDeploymentService`，支持 `{previewId}`、`{branchName}`、`{commitSha}` 变量替换，执行构建命令、校验 `distDir`、复制静态产物到 `{deployRoot}/{previewId}`，并生成 `{publicBaseUrl}/{previewId}/`。Codex 修复验证和分支交付成功后会自动尝试部署静态预览，并将成功生成的 `previewUrl` 写回 Bug；部署失败只写入日志，不阻塞人工补填链接。删除 Bug 时会根据项目预览配置清理对应静态预览目录，并继续清理 `/tmp/autofix/{bugId}` 工作区。已通过 `pnpm build` 验证。
+
 ### 范围说明
 
 MVP 阶段只考虑前端项目，优先支持 Vue/React/Vite/Webpack 等可以构建出静态产物的项目。后端服务、底层库、Docker 临时环境暂不纳入当前 MVP。
@@ -597,7 +603,111 @@ https://preview.your-domain.com/previews/{previewId}/
 - 前端静态预览部署基础能力完成。
 - 测试验收链接可以由系统自动生成。
 
-## 16. Phase 13：Nginx 静态预览联调与验收闭环
+## 16. Phase 13：AI 预览适配器与受控静态发布
+
+### 目标
+
+将 Phase 12 中固定 `buildCommand + distDir` 的部署方式升级为“AI 负责项目适配，平台负责安全发布”。AI 根据项目配置和仓库内容判断构建方式、静态产物目录和 base path，输出标准 manifest；平台只根据 manifest 做目录校验、静态文件复制和 `previewUrl` 写回。
+
+核心原则：AI 可以分析和构建前端项目，但不直接操作 Nginx、不直接决定服务器部署根目录、不绕过平台的安全发布流程。
+
+### 职责边界
+
+- AI 负责：识别项目类型、选择构建命令、处理 base path、定位静态产物目录、输出 manifest。
+- 平台负责：准备 `previewId`、约束部署配置、校验产物目录、复制静态文件、生成验收链接、清理预览产物、更新 Bug 状态。
+- 项目配置负责：提供部署目标、公开访问前缀、候选构建命令、候选产物目录、是否允许 AI 修改构建配置等边界条件。
+
+### 项目配置建议
+
+在 `projects.json` 中新增或扩展 AI 静态预览配置：
+
+```json
+{
+  "projectKey": "web-demo",
+  "repoUrl": "git@github.com:org/web-demo.git",
+  "defaultBranch": "main",
+  "validationCommands": ["pnpm build"],
+  "preview": {
+    "provider": "AI_STATIC",
+    "buildCommandHint": "pnpm build",
+    "basePath": "/previews/{previewId}/",
+    "deployRoot": "/var/www/autofix-previews/previews",
+    "publicBaseUrl": "https://preview.your-domain.com/previews",
+    "artifactCandidates": [
+      "dist",
+      "build",
+      "out",
+      ".output/public",
+      "apps/web/dist"
+    ],
+    "allowModifyBuildConfig": false
+  }
+}
+```
+
+说明：
+
+- `provider = AI_STATIC` 表示构建和产物定位由 Codex CLI 完成适配。
+- `deployRoot` 和 `publicBaseUrl` 仍由平台配置控制，AI 不允许自行决定。
+- `artifactCandidates` 是提示和兜底，不要求平台硬编码所有前端框架。
+- `allowModifyBuildConfig = false` 时，AI 应优先通过 CLI 参数或环境变量设置 base path，不直接修改 `vite.config.ts`、`next.config.js` 等构建配置文件。
+
+### AI Manifest 规范
+
+AI 适配完成后必须输出一个可解析的 JSON manifest，例如：
+
+```json
+{
+  "success": true,
+  "projectType": "vite",
+  "buildCommand": "pnpm build -- --base=/previews/abc12345-def67890/",
+  "artifactDir": "dist",
+  "entryFile": "dist/index.html",
+  "basePath": "/previews/abc12345-def67890/",
+  "notes": "Vite 项目，通过构建参数设置 base path"
+}
+```
+
+失败时也必须输出结构化信息：
+
+```json
+{
+  "success": false,
+  "reason": "未找到可用的静态构建脚本或构建失败",
+  "triedCommands": ["pnpm build", "npm run build"],
+  "notes": "需要人工补填 previewUrl 或补充项目配置"
+}
+```
+
+### 任务
+
+1. 扩展 `PreviewConfig`，支持 `AI_STATIC` provider。
+2. 新增 `PreviewAdapterService` 或等价模块，专门调用 Codex CLI 完成预览适配。
+3. 为 AI 适配器准备独立 Prompt，明确只做构建适配和产物定位，不做业务修复。
+4. 将 `previewId`、`basePath`、`artifactCandidates`、`buildCommandHint`、`allowModifyBuildConfig` 注入 Prompt。
+5. 要求 Codex CLI 通过标准 manifest 文件输出结果，而不是只依赖自然语言日志。
+6. 平台解析 manifest，并校验 `artifactDir` 必须位于当前 workspace 内。
+7. 平台校验 `artifactDir/index.html` 存在，避免误发布普通目录。
+8. 平台将产物复制到 `{deployRoot}/{previewId}`，生成 `{publicBaseUrl}/{previewId}/`。
+9. 适配或发布失败时，写入清晰日志，但保留 Phase 11 的人工补填 `previewUrl` 兜底。
+10. 新一轮 Agent 开始时清空旧 `previewUrl`，避免测试误点上一轮验收链接。
+11. 清理逻辑支持删除当前 Bug 的预览产物，后续可继续增强为按 `bugId` 前缀清理历史预览。
+
+### 验收标准
+
+- 至少支持一个 Vite/Vue 或 React 演示项目通过 AI 自动识别构建产物目录。
+- 当产物目录不是 `dist` 时，可以通过 AI manifest 正确发布。
+- `artifactDir` 必须经过平台校验，不能越权发布 workspace 外目录。
+- `deployRoot` 和 `publicBaseUrl` 只能来自项目配置，不能由 AI 输出覆盖。
+- 预览部署失败不影响修复分支交付，测试仍可人工补填验收链接。
+- AgentRun 日志能清楚展示 AI 适配的构建命令、产物目录和失败原因。
+
+### 可合并产物
+
+- 前端预览部署从“固定 distDir”升级为“AI 适配 + 平台受控发布”。
+- 不同前端项目结构具备更好的兼容性。
+
+## 17. Phase 14：Nginx 静态预览联调与验收闭环
 
 ### 目标
 
@@ -633,8 +743,8 @@ server {
 1. 准备服务器预览目录，例如 `/var/www/autofix-previews/previews`。
 2. 配置 Nginx 访问域名和静态目录。
 3. 确认 Agent 进程有权限写入预览目录。
-4. 用一个真实前端演示项目验证 `buildCommand` 的 `base` 路径正确。
-5. Agent 修复、验证、提交分支后自动执行静态预览部署。
+4. 用一个真实前端演示项目验证 AI manifest 中的 `basePath` 和 `artifactDir` 正确。
+5. Agent 修复、验证、提交分支后自动执行 AI 预览适配和受控静态发布。
 6. 部署成功后自动写入 `Bug.previewUrl`。
 7. 前端详情页突出展示“测试验收链接”。
 8. 测试点击链接验收后，可以选择“验收通过”或“验收不通过”。
@@ -645,6 +755,7 @@ server {
 
 - 至少一个前端演示项目可以自动生成真实可打开的预览链接。
 - 预览链接中的静态资源路径正确，不出现 `/assets` 串到其他预览的问题。
+- 平台最终发布的目录来自 AI manifest，但部署根目录和公开 URL 必须来自项目配置。
 - 测试无需拉代码、切分支或本地启动项目。
 - 验收通过后 Bug 完成闭环。
 - 验收不通过后可以保存反馈并重新触发 Agent。
@@ -655,7 +766,7 @@ server {
 - 前端项目的“自动修复 + 自动生成验收链接 + 测试验收”闭环完成。
 - MVP 核心价值可以演示：减少研发/测试沟通。
 
-## 17. Phase 14：MVP 收口与演示用例
+## 18. Phase 15：MVP 收口与演示用例
 
 ### 目标
 
@@ -686,7 +797,7 @@ server {
 - 面向测试验收的 MVP 版本完成。
 - 后续可以进入增强阶段。
 
-## 18. 推荐执行顺序
+## 19. 推荐执行顺序
 
 | 顺序 | Phase | 是否必须合并后再继续 | 说明 |
 | --- | --- | --- | --- |
@@ -704,10 +815,11 @@ server {
 | 12 | Phase 10.1 | 是 | 基础管理与调试收口 |
 | 13 | Phase 11 | 是 | 手动验收链接闭环 |
 | 14 | Phase 12 | 是 | 前端静态预览部署 |
-| 15 | Phase 13 | 是 | Nginx 预览验收闭环 |
-| 16 | Phase 14 | 是 | MVP 收口 |
+| 15 | Phase 13 | 是 | AI 预览适配与受控发布 |
+| 16 | Phase 14 | 是 | Nginx 预览验收闭环 |
+| 17 | Phase 15 | 是 | MVP 收口 |
 
-## 19. 每个 Phase 的交付模板
+## 20. 每个 Phase 的交付模板
 
 每完成一个 Phase，建议在 PR 描述中使用以下模板：
 

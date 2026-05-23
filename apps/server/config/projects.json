@@ -21,6 +21,21 @@
     "projectKey": "phase8-verify",
     "repoUrl": "",
     "defaultBranch": "main",
-    "validationCommands": ["test -f issue.txt"]
+    "validationCommands": [
+      "test -f issue.txt"
+    ]
+  },
+  {
+    "projectKey": "static-preview-demo",
+    "repoUrl": "",
+    "defaultBranch": "main",
+    "validationCommands": [],
+    "preview": {
+      "provider": "STATIC_NGINX",
+      "buildCommand": "pnpm build -- --base=/previews/{previewId}/",
+      "distDir": "dist",
+      "deployRoot": "/tmp/autofix-previews/previews",
+      "publicBaseUrl": "http://localhost:8080/previews"
+    }
   }
 ]

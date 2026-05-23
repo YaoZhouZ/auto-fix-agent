@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugStatus, QaStatus } from '@prisma/client';
+import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProjectsService } from '../projects/projects.service';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
@@ -10,7 +12,11 @@ import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
 @Injectable()
 export class BugsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly projectsService: ProjectsService,
+    private readonly previewDeploymentService: PreviewDeploymentService,
+  ) {}
 
   create(createBugDto: CreateBugDto) {
     return this.prisma.bug.create({
@@ -156,15 +162,22 @@ export class BugsService {
       throw new BadRequestException(`Bug ${id} cannot be deleted while PROCESSING`);
     }
 
-    await this.cleanupBugArtifacts(id);
+    await this.cleanupBugArtifacts(bug);
 
     return this.prisma.bug.delete({
       where: { id },
     });
   }
 
-  private async cleanupBugArtifacts(id: string) {
-    await rm(join('/tmp', 'autofix', id), { recursive: true, force: true });
+  private async cleanupBugArtifacts(bug: Bug) {
+    const runtimeProject = this.projectsService.resolveRuntimeConfig({
+      projectKey: bug.projectKey,
+      repoUrl: bug.repoUrl,
+      targetBranch: bug.targetBranch,
+    });
+
+    await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);
+    await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
   }
 
   private async findBugOrThrow(id: string): Promise<Bug> {
