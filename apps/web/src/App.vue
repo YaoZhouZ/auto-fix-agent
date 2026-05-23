@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import LoginPage from './features/auth/pages/LoginPage.vue';
+import { computed } from 'vue';
+import { RouterView, useRoute } from 'vue-router';
 import MessageBanner from './features/bugs/components/MessageBanner.vue';
 import BugWorkspaceLayout from './features/bugs/components/BugWorkspaceLayout.vue';
 import { useAuth } from './features/auth/composables/useAuth';
 import { useBugWorkspace } from './features/bugs/composables/useBugWorkspace';
-import BugCreatePage from './features/bugs/pages/BugCreatePage.vue';
-import BugDetailPage from './features/bugs/pages/BugDetailPage.vue';
-import BugEditPage from './features/bugs/pages/BugEditPage.vue';
-import BugListPage from './features/bugs/pages/BugListPage.vue';
 
+const route = useRoute();
 const auth = useAuth();
 const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
+const isLoginRoute = computed(() => route.name === 'login');
 </script>
 
 <template>
@@ -28,65 +27,72 @@ const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, to
     正在检查登录状态...
   </div>
 
-  <LoginPage
-    v-else-if="!auth.isAuthenticated.value"
-    :form="auth.form"
-    :is-submitting="auth.isSubmitting.value"
-    :error-message="auth.errorMessage.value"
-    @submit="auth.submitLogin"
-  />
+  <RouterView v-else v-slot="{ Component }">
+    <component
+      :is="Component"
+      v-if="isLoginRoute"
+      :form="auth.form"
+      :is-submitting="auth.isSubmitting.value"
+      :error-message="auth.errorMessage.value"
+      @submit="auth.submitLogin"
+    />
 
-  <BugWorkspaceLayout
-    v-else
-    :current-view="bugWorkspace.currentView.value"
-    :current-user="auth.currentUser.value"
-    @logout="auth.submitLogout"
-    @navigate="bugWorkspace.navigateTo"
-  >
-    <div class="grid gap-4">
-      <BugListPage
-        v-if="bugWorkspace.currentView.value === 'list'"
-        :bugs="bugWorkspace.bugs.value"
-        :is-loading="bugWorkspace.isLoading.value"
-        :is-submitting="bugWorkspace.isSubmitting.value"
-        @delete="bugWorkspace.deleteCurrentBug"
-        @navigate="bugWorkspace.navigateTo"
-      />
+    <BugWorkspaceLayout
+      v-else
+      :current-view="bugWorkspace.currentView.value"
+      :current-user="auth.currentUser.value"
+      @logout="auth.submitLogout"
+      @navigate="bugWorkspace.navigateTo"
+    >
+      <div class="grid gap-4">
+        <component
+          :is="Component"
+          v-if="bugWorkspace.currentView.value === 'list'"
+          :bugs="bugWorkspace.bugs.value"
+          :is-loading="bugWorkspace.isLoading.value"
+          :is-submitting="bugWorkspace.isSubmitting.value"
+          @delete="bugWorkspace.deleteCurrentBug"
+          @navigate="bugWorkspace.navigateTo"
+        />
 
-      <BugCreatePage
-        v-else-if="bugWorkspace.currentView.value === 'create'"
-        :form="bugWorkspace.form"
-        :is-submitting="bugWorkspace.isSubmitting.value"
-        @navigate="bugWorkspace.navigateTo"
-        @reset="bugWorkspace.resetForm"
-        @submit="bugWorkspace.submitBug"
-      />
+        <component
+          :is="Component"
+          v-else-if="bugWorkspace.currentView.value === 'create'"
+          :form="bugWorkspace.form"
+          :is-submitting="bugWorkspace.isSubmitting.value"
+          @navigate="bugWorkspace.navigateTo"
+          @reset="bugWorkspace.resetForm"
+          @submit="bugWorkspace.submitBug"
+        />
 
-      <BugEditPage
-        v-else-if="bugWorkspace.currentView.value === 'edit'"
-        :form="bugWorkspace.form"
-        :is-loading="bugWorkspace.isLoading.value"
-        :is-submitting="bugWorkspace.isSubmitting.value"
-        @navigate="bugWorkspace.navigateTo"
-        @reset="bugWorkspace.resetEditForm"
-        @submit="bugWorkspace.submitBugUpdate"
-      />
+        <component
+          :is="Component"
+          v-else-if="bugWorkspace.currentView.value === 'edit'"
+          :form="bugWorkspace.form"
+          :is-loading="bugWorkspace.isLoading.value"
+          :is-submitting="bugWorkspace.isSubmitting.value"
+          @navigate="bugWorkspace.navigateTo"
+          @reset="bugWorkspace.resetEditForm"
+          @submit="bugWorkspace.submitBugUpdate"
+        />
 
-      <BugDetailPage
-        v-else
-        :bug="bugWorkspace.selectedBug.value"
-        :is-loading="bugWorkspace.isLoading.value"
-        :is-submitting="bugWorkspace.isSubmitting.value"
-        :enable-mock-agent="bugWorkspace.enableMockAgent"
-        @cancel="bugWorkspace.cancelCurrentBug"
-        @delete="bugWorkspace.deleteCurrentBug"
-        @navigate="bugWorkspace.navigateTo"
-        @qa-accept="bugWorkspace.acceptQaResult"
-        @qa-reject="bugWorkspace.rejectQaResult"
-        @resolve="bugWorkspace.markResolved"
-        @save-preview-url="bugWorkspace.savePreviewUrl"
-        @start-agent="bugWorkspace.startAgentRun"
-      />
-    </div>
-  </BugWorkspaceLayout>
+        <component
+          :is="Component"
+          v-else
+          :bug="bugWorkspace.selectedBug.value"
+          :is-loading="bugWorkspace.isLoading.value"
+          :is-submitting="bugWorkspace.isSubmitting.value"
+          :enable-mock-agent="bugWorkspace.enableMockAgent"
+          @cancel="bugWorkspace.cancelCurrentBug"
+          @delete="bugWorkspace.deleteCurrentBug"
+          @navigate="bugWorkspace.navigateTo"
+          @qa-accept="bugWorkspace.acceptQaResult"
+          @qa-reject="bugWorkspace.rejectQaResult"
+          @resolve="bugWorkspace.markResolved"
+          @save-preview-url="bugWorkspace.savePreviewUrl"
+          @start-agent="bugWorkspace.startAgentRun"
+        />
+      </div>
+    </BugWorkspaceLayout>
+  </RouterView>
 </template>

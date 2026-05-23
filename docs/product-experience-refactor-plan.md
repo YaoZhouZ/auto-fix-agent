@@ -176,7 +176,7 @@ Bug 不再直接维护项目配置，而是归属于某个版本，并记录报�
 
 完成时间：2026-05-23。
 
-完成说明：已新增 `User` 和 `UserRole` 数据模型，支持默认管理员初始化、PBKDF2 密码哈希、HMAC Bearer token 登录态、`/api/auth/login`、`/api/auth/logout`、`/api/auth/me`、管理员用户列表与创建接口。Bug 工作台接口已接入登录保护，SSE 订阅支持 token 鉴权。前端已新增登录页、本地 token 保存、请求自动携带 Authorization、顶部当前用户展示和退出登录。
+完成说明：已新增 `User` 和 `UserRole` 数据模型，支持默认管理员初始化、PBKDF2 密码哈希、HMAC Bearer token 登录态、`/api/auth/login`、`/api/auth/logout`、`/api/auth/me`、管理员用户列表与创建接口。Bug 工作台接口已接入登录保护，SSE 订阅支持 token 鉴权。前端已引入 Vue Router，新增 `#/login` 登录路由、本地 token 保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
 
 ### 目标
 

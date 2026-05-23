@@ -38,7 +38,7 @@ function confirmDelete(bug: Bug) {
       <button
         class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
         type="button"
-        @click="emit('navigate', '#/bugs/new')"
+        @click="emit('navigate', '/bugs/new')"
       >
         新建 Bug
       </button>
@@ -50,7 +50,7 @@ function confirmDelete(bug: Bug) {
       <button
         class="mt-4 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
         type="button"
-        @click="emit('navigate', '#/bugs/new')"
+        @click="emit('navigate', '/bugs/new')"
       >
         去提交 Bug
       </button>
@@ -68,7 +68,7 @@ function confirmDelete(bug: Bug) {
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 bg-white">
-          <tr v-for="bug in bugs" :key="bug.id" class="cursor-pointer hover:bg-slate-50" @click="emit('navigate', `#/bugs/${bug.id}`)">
+          <tr v-for="bug in bugs" :key="bug.id" class="cursor-pointer hover:bg-slate-50" @click="emit('navigate', `/bugs/${bug.id}`)">
             <td class="px-6 py-4 align-top">
               <div class="min-w-0">
                 <span class="block truncate text-slate-900 font-medium">{{ bug.title }}</span>

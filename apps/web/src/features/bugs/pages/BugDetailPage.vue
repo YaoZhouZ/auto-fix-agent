@@ -95,7 +95,7 @@ function openRunLogs(run: AgentRun) {
       <button
         class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
         type="button"
-        @click="emit('navigate', '#/bugs')"
+        @click="emit('navigate', '/bugs')"
       >
         返回列表
       </button>
@@ -132,7 +132,7 @@ function openRunLogs(run: AgentRun) {
                 class="w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                 type="button"
                 :disabled="isSubmitting"
-                @click="emit('navigate', `#/bugs/${bug.id}/edit`)"
+                @click="emit('navigate', `/bugs/${bug.id}/edit`)"
               >
                 编辑
               </button>

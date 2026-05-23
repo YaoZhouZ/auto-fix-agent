@@ -50,7 +50,7 @@ const emit = defineEmits<{
               currentView === 'list' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
             ]"
             type="button"
-            @click="emit('navigate', '#/bugs')"
+            @click="emit('navigate', '/bugs')"
           >
             Bug 列表
           </button>

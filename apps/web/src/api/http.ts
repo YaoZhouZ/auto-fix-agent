@@ -1,3 +1,5 @@
+import { clearStoredAuthToken, redirectToLogin } from '../features/auth/auth-session';
+
 const API_BASE = '/api';
 
 let authToken = '';
@@ -33,6 +35,12 @@ export async function request<T>(path: string, init: RequestInit = {}) {
   const data = (await response.json().catch(() => null)) as T | ApiErrorBody | null;
 
   if (!response.ok) {
+    if (response.status === 401) {
+      authToken = '';
+      clearStoredAuthToken();
+      redirectToLogin();
+    }
+
     throw new Error(formatApiError(data, response.status));
   }
 

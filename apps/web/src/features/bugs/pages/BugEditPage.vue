@@ -25,7 +25,7 @@ const emit = defineEmits<{
       <button
         class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
         type="button"
-        @click="emit('navigate', '#/bugs')"
+        @click="emit('navigate', '/bugs')"
       >
         返回列表
       </button>

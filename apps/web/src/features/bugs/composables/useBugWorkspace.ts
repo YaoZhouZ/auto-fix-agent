@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
 import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
@@ -32,7 +33,8 @@ const enableMockAgent = import.meta.env.VITE_ENABLE_MOCK_AGENT === 'true';
 export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: Ref<string> }) {
   const bugs = ref<Bug[]>([]);
   const selectedBug = ref<Bug | null>(null);
-  const route = ref(window.location.hash || '#/bugs');
+  const route = useRoute();
+  const router = useRouter();
   const isLoading = ref(false);
   const isSubmitting = ref(false);
   const toastMessages = ref<ToastMessage[]>([]);
@@ -41,15 +43,15 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   let eventSource: EventSource | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
-    if (route.value === '#/bugs/new') {
+    if (route.name === 'bug-create') {
       return 'create';
     }
 
-    if (route.value.startsWith('#/bugs/') && route.value.endsWith('/edit')) {
+    if (route.name === 'bug-edit') {
       return 'edit';
     }
 
-    if (route.value.startsWith('#/bugs/')) {
+    if (route.name === 'bug-detail') {
       return 'detail';
     }
 
@@ -57,55 +59,45 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   });
 
   const selectedBugId = computed(() => {
-    if (!route.value.startsWith('#/bugs/') || route.value === '#/bugs/new') {
-      return '';
-    }
-
-    return route.value.replace('#/bugs/', '').replace('/edit', '');
+    const id = route.params.id;
+    return typeof id === 'string' ? id : '';
   });
 
   onMounted(() => {
-    window.addEventListener('hashchange', handleRouteChange);
-
-    if (!window.location.hash) {
-      navigateTo('#/bugs');
-      return;
-    }
-
     if (canLoadWorkspace()) {
       void loadCurrentView();
     }
   });
 
-
   watch(
-    () => auth?.isAuthenticated.value,
-    (isAuthenticated) => {
-      if (isAuthenticated) {
-        void loadCurrentView();
+    () => [auth?.isAuthenticated.value, route.fullPath],
+    ([isAuthenticated]) => {
+      if (auth && !isAuthenticated) {
+        bugs.value = [];
+        selectedBug.value = null;
+        closeEventSource();
         return;
       }
 
-      bugs.value = [];
-      selectedBug.value = null;
-      closeEventSource();
+      if (canLoadWorkspace()) {
+        void loadCurrentView();
+      }
     },
   );
 
   onUnmounted(() => {
-    window.removeEventListener('hashchange', handleRouteChange);
     closeEventSource();
     toastTimers.forEach((timer) => window.clearTimeout(timer));
     toastTimers.clear();
   });
 
-
   function canLoadWorkspace() {
-    return auth ? auth.isAuthenticated.value : true;
+    return route.name !== 'login' && (auth ? auth.isAuthenticated.value : true);
   }
 
-  function navigateTo(hash: string) {
-    window.location.hash = hash;
+  function navigateTo(to: string) {
+    const normalizedPath = to.startsWith('#') ? to.slice(1) : to;
+    void router.push(normalizedPath || '/bugs');
   }
 
   async function submitBug() {
@@ -116,7 +108,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       const bug = await createBug(buildFormPayload());
       resetForm();
       showToast('Bug 已创建', 'success');
-      navigateTo(`#/bugs/${bug.id}`);
+      navigateTo(`/bugs/${bug.id}`);
     } catch (error) {
       setError(error);
     } finally {
@@ -136,7 +128,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       const bug = await updateBug(selectedBug.value.id, buildFormPayload());
       selectedBug.value = bug;
       showToast('Bug 已更新', 'success');
-      navigateTo(`#/bugs/${bug.id}`);
+      navigateTo(`/bugs/${bug.id}`);
     } catch (error) {
       setError(error);
     } finally {
@@ -176,7 +168,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       if (selectedBug.value?.id === id) {
         selectedBug.value = null;
         closeEventSource();
-        navigateTo('#/bugs');
+        navigateTo('/bugs');
       } else {
         bugs.value = bugs.value.filter((bug) => bug.id !== id);
       }
@@ -292,11 +284,6 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
-  function handleRouteChange() {
-    route.value = window.location.hash || '#/bugs';
-    void loadCurrentView();
-  }
-
   async function loadCurrentView() {
     if (!canLoadWorkspace()) {
       return;
@@ -334,7 +321,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   async function loadBugDetail(id: string, showLoading = true, fillEditForm = false) {
     if (!id) {
-      navigateTo('#/bugs');
+      navigateTo('/bugs');
       return;
     }
 
@@ -344,6 +331,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     try {
       selectedBug.value = await getBug(id);
+
+      if (!selectedBug.value) {
+        return;
+      }
 
       if (fillEditForm) {
         fillFormFromBug(selectedBug.value);

@@ -310,7 +310,8 @@ pnpm build:web
 - 新增默认管理员初始化，首次启动无用户时创建 `admin / admin123456`。
 - 新增管理员用户 API：`GET /api/users`、`POST /api/users`，用于后续创建用户。
 - Bug 工作台接口已要求登录访问，SSE 事件订阅支持通过 token 鉴权。
-- 前端新增登录页、本地登录态保存、请求自动携带 Authorization、顶部当前用户展示和退出登录。
+- 前端新增 Vue Router 路由表，提供 `#/login`、`#/bugs`、`#/bugs/new`、`#/bugs/:id`、`#/bugs/:id/edit`。
+- 前端新增登录页、本地登录态保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
 
 ## 静态预览联调
 

@@ -1,12 +1,14 @@
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { getCurrentUser, login, logout } from '../../../api/auth';
 import { setAuthToken } from '../../../api/http';
+import { clearStoredAuthToken, getStoredAuthToken, storeAuthToken } from '../auth-session';
 import type { AuthUser, LoginPayload } from '../../../types/auth';
 
-const TOKEN_KEY = 'autofix.auth.token';
-
 export function useAuth() {
-  const token = ref(localStorage.getItem(TOKEN_KEY) || '');
+  const route = useRoute();
+  const router = useRouter();
+  const token = ref(getStoredAuthToken());
   const currentUser = ref<AuthUser | null>(null);
   const isInitializing = ref(true);
   const isSubmitting = ref(false);
@@ -50,8 +52,9 @@ export function useAuth() {
       });
       token.value = result.token;
       currentUser.value = result.user;
-      localStorage.setItem(TOKEN_KEY, result.token);
+      storeAuthToken(result.token);
       setAuthToken(result.token);
+      await router.replace(getRedirectPath());
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : '登录失败';
     } finally {
@@ -72,8 +75,14 @@ export function useAuth() {
   function clearSession() {
     token.value = '';
     currentUser.value = null;
-    localStorage.removeItem(TOKEN_KEY);
+    clearStoredAuthToken();
     setAuthToken('');
+    void router.replace({ name: 'login', query: { redirect: getRedirectPath() } });
+  }
+
+  function getRedirectPath() {
+    const redirect = route.query.redirect;
+    return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/bugs';
   }
 
   return {
