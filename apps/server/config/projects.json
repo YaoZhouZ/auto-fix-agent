@@ -37,5 +37,26 @@
       "deployRoot": "/tmp/autofix-previews/previews",
       "publicBaseUrl": "http://localhost:8080/previews"
     }
+  },
+  {
+    "projectKey": "ai-static-preview-demo",
+    "repoUrl": "",
+    "defaultBranch": "main",
+    "validationCommands": [],
+    "preview": {
+      "provider": "AI_STATIC",
+      "buildCommandHint": "pnpm build",
+      "basePath": "/previews/{previewId}/",
+      "deployRoot": "/tmp/autofix-previews/previews",
+      "publicBaseUrl": "http://localhost:8080/previews",
+      "artifactCandidates": [
+        "dist",
+        "build",
+        "out",
+        ".output/public",
+        "apps/web/dist"
+      ],
+      "allowModifyBuildConfig": false
+    }
   }
 ]

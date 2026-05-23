@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 12：前端静态预览配置与部署服务阶段，已具备静态预览构建、部署、自动回写 `previewUrl` 和删除清理能力。下一阶段将进入 Phase 13：AI 预览适配器与受控静态发布，让 Codex CLI 根据项目配置识别构建方式和静态产物目录，平台继续负责安全发布与验收链接生成。
+当前代码处于 Phase 13：AI 预览适配器与受控静态发布阶段，已在静态预览基础上接入 AI_STATIC 适配流程：Codex CLI 负责识别构建方式和静态产物目录，平台负责安全校验、受控发布、自动回写 `previewUrl` 和删除清理。下一阶段将进入 Phase 14：Nginx 静态预览联调与验收闭环。
 
 ## 技术栈
 
@@ -234,6 +234,15 @@ pnpm build:web
 - 删除 Bug 时会根据项目预览配置清理对应静态预览目录，并继续清理 `/tmp/autofix/{bugId}` 工作区。
 - `apps/server/config/projects.json` 增加 `static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
 
+## Phase 13 交付内容
+
+- 扩展 `PreviewConfig`，新增 `AI_STATIC` 预览 provider 与 `buildCommandHint`、`basePath`、`artifactCandidates`、`allowModifyBuildConfig` 配置。
+- 新增 `PreviewAdapterService`，通过独立 Prompt 调用 Codex CLI 只做预览适配，并要求输出 `.autofix-preview-manifest.json`。
+- `PreviewDeploymentService` 支持解析 AI manifest，校验 `artifactDir` 位于 workspace 内且包含 `index.html`，再复制到受控 `deployRoot`。
+- 新一轮 Agent 启动会清空旧 `previewUrl`，避免测试误点上一轮验收链接。
+- 删除 Bug 时 `STATIC_NGINX` 与 `AI_STATIC` 都会根据 `previewUrl` 清理对应预览目录。
+- `apps/server/config/projects.json` 增加 `ai-static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -255,4 +264,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 13：AI 预览适配器与受控静态发布，重点解决不同前端项目构建命令和产物目录不一致的问题。Phase 14 再进行 Nginx 静态预览联调与真实验收闭环。
+下一阶段进入 Phase 14：Nginx 静态预览联调与验收闭环，重点验证真实静态服务访问、缓存策略和测试验收流转。

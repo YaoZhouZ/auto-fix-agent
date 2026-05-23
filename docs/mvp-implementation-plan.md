@@ -693,6 +693,10 @@ AI 适配完成后必须输出一个可解析的 JSON manifest，例如：
 10. 新一轮 Agent 开始时清空旧 `previewUrl`，避免测试误点上一轮验收链接。
 11. 清理逻辑支持删除当前 Bug 的预览产物，后续可继续增强为按 `bugId` 前缀清理历史预览。
 
+### 完成说明
+
+已扩展 `PreviewConfig` 支持 `AI_STATIC`，新增 `PreviewAdapterService` 通过独立 Codex CLI Prompt 执行预览适配，并要求输出 `.autofix-preview-manifest.json`。`PreviewDeploymentService` 已接入 AI manifest 解析、workspace 内路径校验、`index.html` 校验、受控复制到 `{deployRoot}/{previewId}` 与 `previewUrl` 生成；删除 Bug 时支持清理 `STATIC_NGINX` 和 `AI_STATIC` 产物。新一轮 Agent 启动会清空旧 `previewUrl`，避免测试误点旧验收环境。`projects.json` 已增加 `ai-static-preview-demo` 示例配置。
+
 ### 验收标准
 
 - 至少支持一个 Vite/Vue 或 React 演示项目通过 AI 自动识别构建产物目录。

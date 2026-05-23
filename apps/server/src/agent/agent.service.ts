@@ -104,6 +104,7 @@ export class AgentService {
         branchName: null,
         commitSha: null,
         reviewUrl: null,
+        previewUrl: null,
         qaStatus: QaStatus.NOT_READY,
         qaFeedback: null,
         agentSummary: null,

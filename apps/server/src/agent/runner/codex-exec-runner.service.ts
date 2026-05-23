@@ -13,6 +13,8 @@ type RunCodexInput = {
   workspacePath: string;
   prompt: string;
   onLog: (message: string) => Promise<void>;
+  logLabel?: string;
+  lastMessageFileName?: string;
 };
 
 type CodexJsonEvent = {
@@ -30,9 +32,9 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 @Injectable()
 export class CodexExecRunnerService {
   async run(input: RunCodexInput) {
-    const lastMessagePath = join(dirname(input.workspacePath), 'codex-last-message.txt');
+    const lastMessagePath = join(dirname(input.workspacePath), input.lastMessageFileName ?? 'codex-last-message.txt');
 
-    await input.onLog('启动 Codex CLI 执行真实修复');
+    await input.onLog(input.logLabel ?? '启动 Codex CLI 执行真实修复');
 
     const result = await this.spawnCodex(input, lastMessagePath);
     const lastMessage = await readFile(lastMessagePath, 'utf8').catch(() => '');
