@@ -1,0 +1,20 @@
+[
+  {
+    "projectKey": "demo",
+    "repoUrl": "",
+    "defaultBranch": "main",
+    "validationCommands": ["pnpm build"]
+  },
+  {
+    "projectKey": "phase4",
+    "repoUrl": "",
+    "defaultBranch": "main",
+    "validationCommands": ["pnpm build"]
+  },
+  {
+    "projectKey": "phase5",
+    "repoUrl": "",
+    "defaultBranch": "main",
+    "validationCommands": ["pnpm build"]
+  }
+]

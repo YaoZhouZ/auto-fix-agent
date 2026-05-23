@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 5：SSE 实时日志阶段，已具备 Mock Agent 执行事件推送和详情页实时日志刷新能力。
+当前代码处于 Phase 6：项目配置与工作区准备阶段，已具备项目配置读取、隔离 Git 工作区创建和修复分支准备能力。
 
 ## 技术栈
 
@@ -150,6 +150,27 @@ pnpm build:web
 - 移除 Phase 4 轮询刷新，任务完成后自动关闭 SSE 连接。
 - 详情页继续通过历史 `AgentRun.logs` 支持刷新后查看日志。
 
+## Phase 6 交付内容
+
+- 增加 `apps/server/config/projects.json` 项目配置文件。
+- 增加项目配置服务，支持按 `projectKey` 读取仓库、默认分支和验证命令。
+- Agent 启动时创建 `/tmp/autofix/{bugId}/{runId}/repo` 隔离工作区。
+- 执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`。
+- 将实际仓库工作区路径保存到 `AgentRun.workspacePath`。
+- clone 或 checkout 失败时更新 `AgentRun` 和 `Bug` 为 `FAILED`。
+- 当前仍使用 Mock Runner，不调用真实 Codex CLI。
+
+## 项目配置
+
+后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
+
+- `projectKey`：项目标识。
+- `repoUrl`：默认仓库地址，可为空；为空时使用 Bug 提交时的 `repoUrl`。
+- `defaultBranch`：默认目标分支。
+- `validationCommands`：后续 Phase 8 使用的验证命令列表。
+
+Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
+
 ## 前端代码组织
 
 - API 请求统一放在 `apps/web/src/api`。
@@ -160,4 +181,4 @@ pnpm build:web
 
 ## 后续计划
 
-下一阶段进入 Phase 6：项目配置与工作区准备，重点接入项目配置和 Git 工作区隔离。
+下一阶段进入 Phase 7：Codex Exec Runner，重点接入真实 `codex exec` 执行器。

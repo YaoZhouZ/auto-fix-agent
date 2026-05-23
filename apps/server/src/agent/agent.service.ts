@@ -1,8 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AgentRunStatus, BugStatus } from '@prisma/client';
+import { join } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
 import { MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
+import { WorkspaceService } from './workspace/workspace.service';
 
 const MOCK_STEPS = [
   '接收缺陷单，准备分析上下文',
@@ -17,6 +20,8 @@ export class AgentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentEvents: AgentEventsService,
+    private readonly projectsService: ProjectsService,
+    private readonly workspaceService: WorkspaceService,
   ) {}
 
   async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
@@ -34,12 +39,17 @@ export class AgentService {
       throw new BadRequestException(`Bug ${bugId} cannot start agent from ${bug.status}`);
     }
 
+    const runId = crypto.randomUUID();
+    const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
+    const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
+
     const run = await this.prisma.agentRun.create({
       data: {
+        id: runId,
         bugId: bug.id,
         status: AgentRunStatus.RUNNING,
-        workspacePath: `/tmp/autofix/${bug.id}/mock`,
-        branchName: `fix/agent-bug-${bug.id.slice(0, 8)}`,
+        workspacePath,
+        branchName,
         prompt: this.buildMockPrompt(bug),
         logs: this.formatLog('Mock Agent 任务已创建'),
         changedFiles: [],
@@ -64,7 +74,7 @@ export class AgentService {
       message: 'Mock Agent 任务已创建',
     });
 
-    void this.runMockAgent(bug.id, run.id, startAgentDto.mockResult ?? 'SUCCESS');
+    void this.runMockAgent(bug, run.id, branchName, startAgentDto.mockResult ?? 'SUCCESS');
 
     return run;
   }
@@ -80,22 +90,65 @@ export class AgentService {
     return this.agentEvents.observe(bugId);
   }
 
-  private async runMockAgent(bugId: string, runId: string, mockResult: MockAgentResult) {
+  private async runMockAgent(
+    bug: {
+      id: string;
+      title: string;
+      description: string;
+      reproduceSteps: string;
+      expectedResult: string;
+      actualResult: string;
+      environment: string;
+      projectKey: string;
+      repoUrl: string;
+      targetBranch: string;
+    },
+    runId: string,
+    branchName: string,
+    mockResult: MockAgentResult,
+  ) {
     try {
+      const runtimeProject = this.projectsService.resolveRuntimeConfig({
+        projectKey: bug.projectKey,
+        repoUrl: bug.repoUrl,
+        targetBranch: bug.targetBranch,
+      });
+
+      if (!runtimeProject.repoUrl) {
+        throw new BadRequestException(`Bug ${bug.id} has no repoUrl configured`);
+      }
+
+      const workspace = await this.workspaceService.prepare({
+        bugId: bug.id,
+        runId,
+        repoUrl: runtimeProject.repoUrl,
+        targetBranch: bug.targetBranch || runtimeProject.defaultBranch,
+        branchName,
+      });
+
+      await this.prisma.agentRun.update({
+        where: { id: runId },
+        data: {
+          workspacePath: workspace.repoPath,
+        },
+      });
+
+      await this.appendRunLog(runId, bug.id, `工作区已准备完成：${workspace.repoPath}`);
+
       for (const step of MOCK_STEPS) {
         await this.sleep(700);
-        await this.appendRunLog(runId, bugId, step);
+        await this.appendRunLog(runId, bug.id, step);
       }
 
       if (mockResult === 'FAILED') {
-        await this.failRun(bugId, runId, 'Mock Agent 模拟失败：验证命令未通过');
+        await this.failRun(bug.id, runId, 'Mock Agent 模拟失败：验证命令未通过');
         return;
       }
 
-      await this.completeRun(bugId, runId);
+      await this.completeRun(bug.id, runId);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Mock Agent 执行异常';
-      await this.failRun(bugId, runId, message);
+      await this.failRun(bug.id, runId, message);
     }
   }
 

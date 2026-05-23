@@ -248,6 +248,13 @@ MVP 阶段优先使用轻量验证：
 
 ## 9. Phase 6：项目配置与工作区准备
 
+**当前进度：已完成。**
+
+完成时间：2026-05-22。
+
+完成说明：已增加 `apps/server/config/projects.json` 项目配置文件和 `ProjectsService`，支持按 `projectKey` 读取仓库、默认分支和验证命令。Agent 启动时会为每次 `AgentRun` 创建 `/tmp/autofix/{bugId}/{runId}/repo` 隔离工作区，执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`，并将实际工作区路径保存到 `AgentRun.workspacePath`。clone 或 checkout 失败会更新 `AgentRun` 和 `Bug` 为 `FAILED`。已通过本地临时 Git 仓库验证成功路径和失败路径。
+
+
 ### 目标
 
 让平台知道每个 Bug 应该在哪个仓库和分支上执行，并能创建隔离工作区。
