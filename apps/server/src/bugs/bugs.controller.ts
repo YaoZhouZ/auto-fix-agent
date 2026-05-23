@@ -4,6 +4,7 @@ import { AgentService } from '../agent/agent.service';
 import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
 import { CreateBugDto } from './dto/create-bug.dto';
+import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 
 @Controller('bugs')
@@ -55,6 +56,16 @@ export class BugsController {
   @Get(':id/runs')
   findRuns(@Param('id') id: string) {
     return this.agentService.findRuns(id);
+  }
+
+  @Post(':id/qa/accept')
+  acceptQa(@Param('id') id: string) {
+    return this.bugsService.acceptQa(id);
+  }
+
+  @Post(':id/qa/reject')
+  rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
+    return this.bugsService.rejectQa(id, rejectQaDto);
   }
 
   @Post(':id/resolve')

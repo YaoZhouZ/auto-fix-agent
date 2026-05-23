@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { createBug, createBugEventSource, getBug, listBugs, resolveBug, startAgent } from '../../../api/bugs';
+import { acceptQa, createBug, createBugEventSource, getBug, listBugs, rejectQa, resolveBug, startAgent } from '../../../api/bugs';
 import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail';
@@ -85,6 +85,44 @@ export function useBugWorkspace() {
       resetForm();
       successMessage.value = 'Bug 已创建';
       navigateTo(`#/bugs/${bug.id}`);
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function acceptQaResult() {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await acceptQa(selectedBug.value.id);
+      successMessage.value = '测试验收已通过';
+      closeEventSource();
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+  async function rejectQaResult(feedback: string) {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await rejectQa(selectedBug.value.id, feedback);
+      successMessage.value = '测试验收反馈已保存，可再次触发 Agent 修复';
+      closeEventSource();
     } catch (error) {
       setError(error);
     } finally {
@@ -261,6 +299,8 @@ export function useBugWorkspace() {
     navigateTo,
     submitBug,
     markResolved,
+    acceptQaResult,
+    rejectQaResult,
     startAgentRun,
     resetForm,
   };

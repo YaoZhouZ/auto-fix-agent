@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Bug, BugStatus } from '@prisma/client';
+import { Bug, BugStatus, QaStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBugDto } from './dto/create-bug.dto';
+import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 
 @Injectable()
@@ -74,6 +75,40 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { status: BugStatus.RESOLVED },
+    });
+  }
+
+  async acceptQa(id: string) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.qaStatus !== QaStatus.PENDING_QA) {
+      throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: {
+        status: BugStatus.RESOLVED,
+        qaStatus: QaStatus.ACCEPTED,
+        qaFeedback: null,
+      },
+    });
+  }
+
+  async rejectQa(id: string, rejectQaDto: RejectQaDto) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.qaStatus !== QaStatus.PENDING_QA) {
+      throw new BadRequestException(`Bug ${id} is not waiting for QA rejection`);
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: {
+        status: BugStatus.FAILED,
+        qaStatus: QaStatus.REJECTED,
+        qaFeedback: rejectQaDto.feedback,
+      },
     });
   }
 

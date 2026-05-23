@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码处于 Phase 9：提交分支与 PR 链接阶段，已具备修复变更提交、远程分支推送和 PR/分支链接回写能力。
+当前代码处于 Phase 10：交付物模型与测试验收状态阶段，已具备修复交付信息、QA 验收状态、验收通过/不通过接口与前端验收操作能力。
 
 ## 技术栈
 
@@ -138,7 +138,7 @@ pnpm build:web
 - 实现 `GET /api/bugs/:id/runs` 查询 AgentRun 历史记录。
 - 后端异步执行 Mock Runner，不阻塞 HTTP 请求。
 - Bug 状态从 `PENDING` 或 `FAILED` 进入 `PROCESSING`。
-- Mock 成功后更新为 `PR_READY`，并写入模拟 PR 链接。
+- Mock 成功后更新为 `PR_READY` 并进入 `PENDING_QA`，该状态在 UI 层展示为等待验收。
 - Mock 失败后更新为 `FAILED`，并保存错误信息。
 - 前端详情页支持启动成功/失败 Mock Agent，并轮询展示执行日志。
 
@@ -191,6 +191,15 @@ pnpm build:web
 - 非 GitHub/GitLab 远程地址写入 `branch:{fixBranch}` 作为可追踪分支标识。
 - 成功后将真实 PR/分支链接写入 `Bug.prUrl`，不再写 mock PR 链接。
 
+## Phase 10 交付内容
+
+- 扩展 `Bug` 数据模型，增加 `branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaStatus`、`qaFeedback`。
+- 新增 `QaStatus` 枚举，支持 `NOT_READY`、`PENDING_QA`、`ACCEPTED`、`REJECTED`。
+- Agent 修复成功后写入交付字段并进入 `PENDING_QA`，不再把 PR 链接等同于最终解决。
+- 后端新增 `POST /api/bugs/:id/qa/accept` 和 `POST /api/bugs/:id/qa/reject`。
+- 验收通过只允许从 `PENDING_QA` 进入 `RESOLVED/ACCEPTED`，验收不通过后保存反馈并回到可重试的 `FAILED/REJECTED`。
+- 前端详情页新增“交付信息”和“测试验收”区域，展示 QA 状态、Review 链接、验收链接和反馈。
+
 ## 项目配置
 
 后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
@@ -212,4 +221,4 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 ## 后续计划
 
-下一阶段进入 Phase 10：MVP 收口与演示用例，重点完善文档、演示流程和失败说明。
+下一阶段进入 Phase 11：手动预览链接与验收闭环，重点支持人工填写 `previewUrl` 并把 QA 反馈带入下一轮 Agent 修复上下文。

@@ -400,6 +400,12 @@ codex exec --cd /path/to/workspace --full-auto --json --output-last-message /pat
 
 ## 13. Phase 10：交付物模型与测试验收状态
 
+**当前进度：已完成。**
+
+完成时间：2026-05-23。
+
+完成说明：已扩展 `Bug` 模型和迁移，新增 `QaStatus`、交付字段与 QA 反馈字段；Agent 成功交付后进入 `PENDING_QA`，Mock 成功路径同步更新为等待验收状态。后端新增 `POST /api/bugs/:id/qa/accept` 与 `POST /api/bugs/:id/qa/reject`，验收通过只允许从 `PENDING_QA` 将 Bug 置为 `RESOLVED/ACCEPTED`，验收不通过会保存反馈并回到 `FAILED/REJECTED` 的可重试状态。前端详情页已新增交付信息、QA 状态 Badge、验收通过/不通过操作和反馈录入。已通过 `pnpm build`、Mock Agent 成功后 QA accept/reject 接口路径验证。
+
 ### 背景调整
 
 项目目标从“Agent 修复后生成 PR”进一步明确为“Agent 修复后让测试可以直接验收”。因此 Phase 10 之后的核心交付物不再只围绕 `prUrl`，而是围绕测试验收所需的 `previewUrl`、修复分支、提交信息和验收状态。
@@ -431,7 +437,7 @@ PR/Review 链接仍然保留，但它是研发兜底 Review 入口，不是测�
 
 ### 可合并产物
 
-- 产品语义从“PR_READY”过渡到“READY_FOR_QA”。
+- 产品语义已在 UI 和 `qaStatus` 层过渡到“等待测试验收”，底层 `BugStatus.PR_READY` 后续可单独迁移为 `READY_FOR_QA`。
 - 测试验收闭环的状态和字段准备完成。
 - 后续可以接入预览环境部署。
 

@@ -7,6 +7,7 @@ export type BugStatus =
   | 'CANCELED';
 
 export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELED';
+export type QaStatus = 'NOT_READY' | 'PENDING_QA' | 'ACCEPTED' | 'REJECTED';
 
 export type AgentRun = {
   id: string;
@@ -37,6 +38,12 @@ export type Bug = {
   retryCount: number;
   maxRetries: number;
   prUrl: string | null;
+  branchName: string | null;
+  commitSha: string | null;
+  reviewUrl: string | null;
+  previewUrl: string | null;
+  qaStatus: QaStatus;
+  qaFeedback: string | null;
   agentSummary: string | null;
   createdAt: string;
   updatedAt: string;

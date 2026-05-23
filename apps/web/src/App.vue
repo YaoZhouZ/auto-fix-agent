@@ -37,6 +37,8 @@ const bugWorkspace = useBugWorkspace();
         :is-loading="bugWorkspace.isLoading.value"
         :is-submitting="bugWorkspace.isSubmitting.value"
         @navigate="bugWorkspace.navigateTo"
+        @qa-accept="bugWorkspace.acceptQaResult"
+        @qa-reject="bugWorkspace.rejectQaResult"
         @resolve="bugWorkspace.markResolved"
         @start-agent="bugWorkspace.startAgentRun"
       />

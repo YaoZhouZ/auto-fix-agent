@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AgentRunStatus, BugStatus } from '@prisma/client';
+import { AgentRunStatus, BugStatus, QaStatus } from '@prisma/client';
 import { join } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
@@ -97,6 +97,11 @@ export class AgentService {
         status: BugStatus.PROCESSING,
         retryCount: { increment: 1 },
         prUrl: null,
+        branchName: null,
+        commitSha: null,
+        reviewUrl: null,
+        qaStatus: QaStatus.NOT_READY,
+        qaFeedback: null,
         agentSummary: null,
       },
     });
@@ -296,6 +301,11 @@ ${lastFailure}
       data: {
         status: BugStatus.PR_READY,
         prUrl: delivery.prUrl,
+        branchName,
+        commitSha: delivery.commitSha,
+        reviewUrl: delivery.prUrl,
+        qaStatus: QaStatus.PENDING_QA,
+        qaFeedback: null,
         agentSummary: summary,
       },
     });
@@ -332,6 +342,11 @@ ${lastFailure}
       data: {
         status: BugStatus.PR_READY,
         prUrl: null,
+        branchName: null,
+        commitSha: null,
+        reviewUrl: null,
+        qaStatus: QaStatus.PENDING_QA,
+        qaFeedback: null,
         agentSummary: summary,
       },
     });

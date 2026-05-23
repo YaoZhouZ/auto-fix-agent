@@ -32,3 +32,16 @@ export function startAgent(id: string, payload: StartAgentPayload = {}) {
 export function createBugEventSource(id: string) {
   return new EventSource(`/api/bugs/${id}/events`);
 }
+
+export function acceptQa(id: string) {
+  return request<Bug>(`/bugs/${id}/qa/accept`, {
+    method: 'POST',
+  });
+}
+
+export function rejectQa(id: string, feedback: string) {
+  return request<Bug>(`/bugs/${id}/qa/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ feedback }),
+  });
+}
