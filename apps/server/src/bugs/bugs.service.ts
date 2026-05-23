@@ -1,12 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Bug, BugStatus, QaStatus } from '@prisma/client';
+import { Bug, BugStatus, QaStatus, UserRole } from '@prisma/client';
 import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
+import { AuthUser } from '../auth/auth.service';
+import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
+import { BugListScope } from './dto/list-bugs-query.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
@@ -20,14 +23,20 @@ export class BugsService {
     private readonly mergeDeliveryService: MergeDeliveryService,
   ) {}
 
-  create(createBugDto: CreateBugDto) {
+  create(createBugDto: CreateBugDto, currentUser: AuthUser) {
     return this.prisma.bug.create({
-      data: createBugDto,
+      data: {
+        ...createBugDto,
+        reporterId: currentUser.id,
+      },
+      include: this.bugInclude(),
     });
   }
 
-  findAll() {
+  findAll(scope: BugListScope = 'ALL', currentUser?: AuthUser) {
     return this.prisma.bug.findMany({
+      where: this.buildListWhere(scope, currentUser),
+      include: this.bugInclude(),
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -35,11 +44,7 @@ export class BugsService {
   async findOne(id: string) {
     const bug = await this.prisma.bug.findUnique({
       where: { id },
-      include: {
-        runs: {
-          orderBy: { startedAt: 'desc' },
-        },
-      },
+      include: this.bugIncludeWithRuns(),
     });
 
     if (!bug) {
@@ -65,6 +70,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: updateBugDto,
+      include: this.bugInclude(),
     });
   }
 
@@ -86,6 +92,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { status: BugStatus.RESOLVED },
+      include: this.bugInclude(),
     });
   }
 
@@ -107,6 +114,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { status: BugStatus.CANCELED },
+      include: this.bugInclude(),
     });
   }
 
@@ -145,7 +153,33 @@ export class BugsService {
         qaStatus: QaStatus.REJECTED,
         qaFeedback: rejectQaDto.feedback,
       },
+      include: this.bugInclude(),
     });
+  }
+
+
+  async assign(id: string, assignBugDto: AssignBugDto, currentUser: AuthUser) {
+    if (currentUser.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('只有管理员可以修改经办人');
+    }
+
+    const assigneeId = assignBugDto.assigneeId || null;
+
+    if (assigneeId) {
+      const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId } });
+      if (!assignee || !assignee.enabled) {
+        throw new BadRequestException('经办人不存在或已禁用');
+      }
+    }
+
+    await this.findBugOrThrow(id);
+
+    await this.prisma.bug.update({
+      where: { id },
+      data: { assigneeId },
+    });
+
+    return this.findOne(id);
   }
 
   async updatePreviewUrl(id: string, updatePreviewUrlDto: UpdatePreviewUrlDto) {
@@ -158,6 +192,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { previewUrl: updatePreviewUrlDto.previewUrl },
+      include: this.bugInclude(),
     });
   }
 
@@ -173,6 +208,62 @@ export class BugsService {
     return this.prisma.bug.delete({
       where: { id },
     });
+  }
+
+
+  private buildListWhere(scope: BugListScope, currentUser?: AuthUser) {
+    if (!currentUser || scope === 'ALL') {
+      return {};
+    }
+
+    if (scope === 'REPORTED_BY_ME') {
+      return { reporterId: currentUser.id };
+    }
+
+    if (scope === 'ASSIGNED_TO_ME') {
+      return { assigneeId: currentUser.id };
+    }
+
+    if (scope === 'PENDING_QA_ME') {
+      return {
+        reporterId: currentUser.id,
+        qaStatus: QaStatus.PENDING_QA,
+      };
+    }
+
+    return {};
+  }
+
+  private bugInclude() {
+    return {
+      reporter: {
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          enabled: true,
+        },
+      },
+      assignee: {
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          enabled: true,
+        },
+      },
+    };
+  }
+
+  private bugIncludeWithRuns() {
+    return {
+      ...this.bugInclude(),
+      runs: {
+        orderBy: { startedAt: 'desc' as const },
+      },
+    };
   }
 
   private async cleanupBugArtifacts(bug: Bug) {

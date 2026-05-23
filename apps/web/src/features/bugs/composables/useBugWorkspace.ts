@@ -1,7 +1,9 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { acceptQa, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
-import type { AgentRunnerType, Bug, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
+import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
+import { listUsers } from '../../../api/users';
+import type { AuthUser } from '../../../types/auth';
+import type { AgentRunnerType, Bug, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit';
 type ToastTone = 'success' | 'error';
@@ -33,6 +35,8 @@ const enableMockAgent = import.meta.env.VITE_ENABLE_MOCK_AGENT === 'true';
 export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: Ref<string> }) {
   const bugs = ref<Bug[]>([]);
   const selectedBug = ref<Bug | null>(null);
+  const users = ref<AuthUser[]>([]);
+  const bugListScope = ref<BugListScope>('ALL');
   const route = useRoute();
   const router = useRouter();
   const isLoading = ref(false);
@@ -75,6 +79,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       if (auth && !isAuthenticated) {
         bugs.value = [];
         selectedBug.value = null;
+        users.value = [];
+        bugListScope.value = 'ALL';
         closeEventSource();
         return;
       }
@@ -218,6 +224,24 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
+  async function assignCurrentBug(assigneeId: string | null) {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await assignBug(selectedBug.value.id, assigneeId);
+      showToast(assigneeId ? '经办人已更新' : '经办人已清空', 'success');
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
   async function savePreviewUrl(previewUrl: string) {
     if (!selectedBug.value) {
       return;
@@ -293,7 +317,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     closeEventSource();
 
     if (currentView.value === 'detail' || currentView.value === 'edit') {
-      await loadBugDetail(selectedBugId.value, true, currentView.value === 'edit');
+      await Promise.all([
+        loadBugDetail(selectedBugId.value, true, currentView.value === 'edit'),
+        loadAssignableUsers(),
+      ]);
       return;
     }
 
@@ -311,11 +338,28 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isLoading.value = true;
 
     try {
-      bugs.value = await listBugs();
+      bugs.value = await listBugs(bugListScope.value);
     } catch (error) {
       setError(error);
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  async function setBugListScope(scope: BugListScope) {
+    if (bugListScope.value === scope) {
+      return;
+    }
+
+    bugListScope.value = scope;
+    await loadBugs();
+  }
+
+  async function loadAssignableUsers() {
+    try {
+      users.value = (await listUsers()).filter((user) => user.enabled);
+    } catch {
+      users.value = [];
     }
   }
 
@@ -453,6 +497,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   return {
     bugs,
     selectedBug,
+    users,
+    bugListScope,
     form,
     currentView,
     isLoading,
@@ -460,6 +506,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     toastMessages,
     enableMockAgent,
     navigateTo,
+    setBugListScope,
     submitBug,
     submitBugUpdate,
     cancelCurrentBug,
@@ -467,6 +514,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     markResolved,
     acceptQaResult,
     rejectQaResult,
+    assignCurrentBug,
     savePreviewUrl,
     startAgentRun,
     resetForm,

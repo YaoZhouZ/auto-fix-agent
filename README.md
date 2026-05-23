@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码进入产品体验改造 PX-0：轻量用户体系与登录阶段，已新增默认管理员、登录页、Bearer token 鉴权、当前用户展示和基础用户管理 API。
+当前代码进入产品体验改造 PX-0.5：Bug 报告人与经办人阶段，已新增登录用户身份、Bug 报告人/经办人字段、个人工作视图筛选和管理员指派经办人能力。
 
 ## 技术栈
 
@@ -312,6 +312,15 @@ pnpm build:web
 - Bug 工作台接口已要求登录访问，SSE 事件订阅支持通过 token 鉴权。
 - 前端新增 Vue Router 路由表，提供 `#/login`、`#/bugs`、`#/bugs/new`、`#/bugs/:id`、`#/bugs/:id/edit`。
 - 前端新增登录页、本地登录态保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
+
+## PX-0.5 交付内容
+
+- Bug 数据模型新增 `reporterId`、`assigneeId`，并关联到 `User` 的报告与经办关系。
+- 创建 Bug 时自动记录当前登录用户为报告人，历史数据兼容为空。
+- `GET /api/bugs` 支持 `scope=REPORTED_BY_ME|ASSIGNED_TO_ME|PENDING_QA_ME` 个人视图筛选。
+- 新增 `PATCH /api/bugs/:id/assignee`，管理员可指派或清空经办人。
+- 前端列表增加“全部 / 我报告的 / 指派给我的 / 待我验收”筛选，并展示报告人、经办人摘要。
+- 前端详情页展示报告人和经办人，管理员可直接修改经办人。
 
 ## 静态预览联调
 

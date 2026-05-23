@@ -1,3 +1,5 @@
+import type { AuthUser } from './auth';
+
 export type BugStatus =
   | 'PENDING'
   | 'PROCESSING'
@@ -8,6 +10,7 @@ export type BugStatus =
 
 export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELED';
 export type QaStatus = 'NOT_READY' | 'PENDING_QA' | 'ACCEPTED' | 'REJECTED';
+export type BugListScope = 'ALL' | 'REPORTED_BY_ME' | 'ASSIGNED_TO_ME' | 'PENDING_QA_ME';
 
 export type AgentRun = {
   id: string;
@@ -45,6 +48,10 @@ export type Bug = {
   qaStatus: QaStatus;
   qaFeedback: string | null;
   agentSummary: string | null;
+  reporterId: string | null;
+  assigneeId: string | null;
+  reporter: AuthUser | null;
+  assignee: AuthUser | null;
   createdAt: string;
   updatedAt: string;
   runs?: AgentRun[];

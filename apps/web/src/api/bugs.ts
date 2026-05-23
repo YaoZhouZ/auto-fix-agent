@@ -1,8 +1,9 @@
-import type { AgentRun, Bug, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
+import type { AgentRun, Bug, BugListScope, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
 import { request } from './http';
 
-export function listBugs() {
-  return request<Bug[]>('/bugs');
+export function listBugs(scope: BugListScope = 'ALL') {
+  const query = scope === 'ALL' ? '' : `?scope=${encodeURIComponent(scope)}`;
+  return request<Bug[]>(`/bugs${query}`);
 }
 
 export function getBug(id: string) {
@@ -63,6 +64,14 @@ export function rejectQa(id: string, feedback: string) {
   return request<Bug>(`/bugs/${id}/qa/reject`, {
     method: 'POST',
     body: JSON.stringify({ feedback }),
+  });
+}
+
+
+export function assignBug(id: string, assigneeId: string | null) {
+  return request<Bug>(`/bugs/${id}/assignee`, {
+    method: 'PATCH',
+    body: JSON.stringify({ assigneeId }),
   });
 }
 

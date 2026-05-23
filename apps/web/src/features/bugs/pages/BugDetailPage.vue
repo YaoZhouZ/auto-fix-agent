@@ -4,6 +4,7 @@ import BaseModal from '../../../components/BaseModal.vue';
 import QaStatusBadge from '../components/QaStatusBadge.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { formatDateTime } from '../formatters';
+import type { AuthUser } from '../../../types/auth';
 import type { AgentRun, Bug } from '../../../types/bugs';
 
 const props = defineProps<{
@@ -11,6 +12,8 @@ const props = defineProps<{
   isLoading: boolean;
   isSubmitting: boolean;
   enableMockAgent: boolean;
+  users: AuthUser[];
+  currentUser: AuthUser | null;
 }>();
 
 const emit = defineEmits<{
@@ -21,6 +24,7 @@ const emit = defineEmits<{
   qaReject: [feedback: string];
   resolve: [];
   savePreviewUrl: [previewUrl: string];
+  assign: [assigneeId: string | null];
   startAgent: [runner?: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
 }>();
 
@@ -36,6 +40,7 @@ const canDeleteBug = computed(() => Boolean(props.bug && props.bug.status !== 'P
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
 const canEditPreviewUrl = computed(() => Boolean(props.bug && !['PROCESSING', 'CANCELED'].includes(props.bug.status)));
 const canSubmitPreviewUrl = computed(() => previewUrlInput.value.trim().length > 0 && previewUrlInput.value.trim() !== (props.bug?.previewUrl || '') && !props.isSubmitting);
+const canManageAssignee = computed(() => props.currentUser?.role === 'ADMIN' && props.users.length > 0 && !props.isSubmitting);
 const isLogModalOpen = computed({
   get: () => selectedRun.value !== null,
   set: (value: boolean) => {
@@ -70,6 +75,31 @@ function submitPreviewUrl() {
   }
 
   emit('savePreviewUrl', previewUrl);
+}
+
+function personName(user: AuthUser | null | undefined) {
+  return user?.displayName || user?.username || '未记录';
+}
+
+function roleLabel(role: AuthUser['role'] | undefined) {
+  if (role === 'ADMIN') {
+    return '管理员';
+  }
+
+  if (role === 'DEVELOPER') {
+    return '研发';
+  }
+
+  if (role === 'TESTER') {
+    return '测试';
+  }
+
+  return '未知角色';
+}
+
+function handleAssigneeChange(event: Event) {
+  const target = event.target as HTMLSelectElement;
+  emit('assign', target.value || null);
 }
 
 function confirmDelete() {
@@ -189,7 +219,29 @@ function openRunLogs(run: AgentRun) {
           </aside>
         </div>
 
-        <dl class="mt-5 grid grid-cols-4 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
+        <dl class="mt-5 grid grid-cols-3 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
+          <div class="rounded-lg bg-slate-50 p-4">
+            <dt class="text-xs text-slate-500 font-medium">报告人</dt>
+            <dd class="mt-1 truncate text-sm text-slate-900 font-semibold" :title="personName(bug.reporter)">{{ personName(bug.reporter) }}</dd>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-4">
+            <dt class="text-xs text-slate-500 font-medium">经办人</dt>
+            <dd class="mt-1">
+              <select
+                v-if="canManageAssignee"
+                class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-60"
+                :value="bug.assigneeId || ''"
+                :disabled="isSubmitting"
+                @change="handleAssigneeChange"
+              >
+                <option value="">未指派</option>
+                <option v-for="user in users" :key="user.id" :value="user.id">
+                  {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
+                </option>
+              </select>
+              <span v-else class="block truncate text-sm text-slate-900 font-semibold" :title="personName(bug.assignee)">{{ personName(bug.assignee) }}</span>
+            </dd>
+          </div>
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">项目</dt>
             <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectKey }}</dd>

@@ -2,21 +2,34 @@
 import QaStatusBadge from '../components/QaStatusBadge.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { formatDateTime } from '../formatters';
-import type { Bug } from '../../../types/bugs';
+import type { Bug, BugListScope } from '../../../types/bugs';
 
-defineProps<{
+const props = defineProps<{
   bugs: Bug[];
   isLoading: boolean;
   isSubmitting: boolean;
+  scope: BugListScope;
 }>();
 
 const emit = defineEmits<{
   delete: [id: string];
   navigate: [hash: string];
+  scopeChange: [scope: BugListScope];
 }>();
+
+const scopeFilters: Array<{ label: string; value: BugListScope }> = [
+  { label: '全部', value: 'ALL' },
+  { label: '我报告的', value: 'REPORTED_BY_ME' },
+  { label: '指派给我的', value: 'ASSIGNED_TO_ME' },
+  { label: '待我验收', value: 'PENDING_QA_ME' },
+];
 
 function canDeleteBug(bug: Bug) {
   return bug.status !== 'PROCESSING';
+}
+
+function personName(user: Bug['reporter']) {
+  return user?.displayName || user?.username || '未记录';
 }
 
 function confirmDelete(bug: Bug) {
@@ -30,23 +43,37 @@ function confirmDelete(bug: Bug) {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col max-sm:items-start">
+    <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-lg:flex-col">
       <div>
         <h1 class="text-xl text-slate-900 font-semibold">Bug 列表</h1>
-        <p class="mt-1 text-sm text-slate-500">聚焦缺陷标题、处理状态、验收状态与提交时间。</p>
+        <p class="mt-1 text-sm text-slate-500">按个人流转视角快速定位待处理、待验收和历史反馈。</p>
       </div>
-      <button
-        class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
-        type="button"
-        @click="emit('navigate', '/bugs/new')"
-      >
-        新建 Bug
-      </button>
+      <div class="flex flex-wrap items-center justify-end gap-2 max-lg:justify-start">
+        <div class="flex rounded-lg bg-slate-100 p-1">
+          <button
+            v-for="filter in scopeFilters"
+            :key="filter.value"
+            class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+            :class="props.scope === filter.value ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+            type="button"
+            @click="emit('scopeChange', filter.value)"
+          >
+            {{ filter.label }}
+          </button>
+        </div>
+        <button
+          class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
+          type="button"
+          @click="emit('navigate', '/bugs/new')"
+        >
+          新建 Bug
+        </button>
+      </div>
     </div>
 
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载 Bug 列表...</div>
     <div v-else-if="bugs.length === 0" class="px-6 py-12 text-center">
-      <p class="text-sm text-slate-500">暂无 Bug，提交第一条测试反馈后会显示在这里。</p>
+      <p class="text-sm text-slate-500">当前视图暂无 Bug，可切换筛选或提交第一条测试反馈。</p>
       <button
         class="mt-4 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
         type="button"
@@ -60,10 +87,11 @@ function confirmDelete(bug: Bug) {
       <table class="min-w-full table-fixed divide-y divide-slate-200 text-sm">
         <thead class="bg-slate-50 text-xs text-slate-500 font-semibold uppercase tracking-wide">
           <tr>
-            <th class="w-[56%] px-6 py-3 text-left">标题</th>
-            <th class="w-[14%] px-6 py-3 text-left">状态</th>
-            <th class="w-[16%] px-6 py-3 text-left">验收</th>
-            <th class="w-[12%] px-6 py-3 text-left">创建时间</th>
+            <th class="w-[48%] px-6 py-3 text-left">标题</th>
+            <th class="w-[16%] px-6 py-3 text-left">人员</th>
+            <th class="w-[13%] px-6 py-3 text-left">状态</th>
+            <th class="w-[13%] px-6 py-3 text-left">验收</th>
+            <th class="w-[8%] px-6 py-3 text-left">创建时间</th>
             <th class="w-[2%] px-6 py-3 text-right">操作</th>
           </tr>
         </thead>
@@ -73,6 +101,12 @@ function confirmDelete(bug: Bug) {
               <div class="min-w-0">
                 <span class="block truncate text-slate-900 font-medium">{{ bug.title }}</span>
                 <span class="mt-1 block truncate text-xs text-slate-500">{{ bug.description }}</span>
+              </div>
+            </td>
+            <td class="px-6 py-4 align-top">
+              <div class="grid gap-1 text-xs text-slate-500">
+                <span class="truncate" :title="personName(bug.reporter)">报：{{ personName(bug.reporter) }}</span>
+                <span class="truncate" :title="personName(bug.assignee)">办：{{ personName(bug.assignee) }}</span>
               </div>
             </td>
             <td class="px-6 py-4 align-top"><StatusBadge :status="bug.status" /></td>

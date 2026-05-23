@@ -51,8 +51,10 @@ const isLoginRoute = computed(() => route.name === 'login');
           :bugs="bugWorkspace.bugs.value"
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
+          :scope="bugWorkspace.bugListScope.value"
           @delete="bugWorkspace.deleteCurrentBug"
           @navigate="bugWorkspace.navigateTo"
+          @scope-change="bugWorkspace.setBugListScope"
         />
 
         <component
@@ -83,8 +85,11 @@ const isLoginRoute = computed(() => route.name === 'login');
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
           :enable-mock-agent="bugWorkspace.enableMockAgent"
+          :users="bugWorkspace.users.value"
+          :current-user="auth.currentUser.value"
           @cancel="bugWorkspace.cancelCurrentBug"
           @delete="bugWorkspace.deleteCurrentBug"
+          @assign="bugWorkspace.assignCurrentBug"
           @navigate="bugWorkspace.navigateTo"
           @qa-accept="bugWorkspace.acceptQaResult"
           @qa-reject="bugWorkspace.rejectQaResult"

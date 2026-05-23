@@ -1,10 +1,14 @@
-import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Sse, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Query, Sse, UseGuards } from '@nestjs/common';
 import { Observable, map, merge, of } from 'rxjs';
 import { AgentService } from '../agent/agent.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthUser } from '../auth/auth.service';
 import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
+import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
+import { ListBugsQueryDto } from './dto/list-bugs-query.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
@@ -18,13 +22,13 @@ export class BugsController {
   ) {}
 
   @Post()
-  create(@Body() createBugDto: CreateBugDto) {
-    return this.bugsService.create(createBugDto);
+  create(@Body() createBugDto: CreateBugDto, @CurrentUser() currentUser: AuthUser) {
+    return this.bugsService.create(createBugDto, currentUser);
   }
 
   @Get()
-  findAll() {
-    return this.bugsService.findAll();
+  findAll(@Query() query: ListBugsQueryDto, @CurrentUser() currentUser: AuthUser) {
+    return this.bugsService.findAll(query.scope, currentUser);
   }
 
   @Sse(':id/events')
@@ -74,6 +78,15 @@ export class BugsController {
   @Post(':id/qa/reject')
   rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
     return this.bugsService.rejectQa(id, rejectQaDto);
+  }
+
+  @Patch(':id/assignee')
+  assign(
+    @Param('id') id: string,
+    @Body() assignBugDto: AssignBugDto,
+    @CurrentUser() currentUser: AuthUser,
+  ) {
+    return this.bugsService.assign(id, assignBugDto, currentUser);
   }
 
   @Patch(':id/preview-url')
