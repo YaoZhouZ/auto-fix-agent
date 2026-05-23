@@ -69,9 +69,12 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           :form="bugWorkspace.form"
           :is-submitting="bugWorkspace.isSubmitting.value"
           :projects="bugWorkspace.projects.value"
+          :project-versions="bugWorkspace.projectVersions.value"
           @navigate="bugWorkspace.navigateTo"
+          @project-change="bugWorkspace.changeBugProject"
           @reset="bugWorkspace.resetForm"
           @submit="bugWorkspace.submitBug"
+          @version-change="bugWorkspace.changeBugVersion"
         />
 
         <component
@@ -81,9 +84,12 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
           :projects="bugWorkspace.projects.value"
+          :project-versions="bugWorkspace.projectVersions.value"
           @navigate="bugWorkspace.navigateTo"
+          @project-change="bugWorkspace.changeBugProject"
           @reset="bugWorkspace.resetEditForm"
           @submit="bugWorkspace.submitBugUpdate"
+          @version-change="bugWorkspace.changeBugVersion"
         />
 
         <component

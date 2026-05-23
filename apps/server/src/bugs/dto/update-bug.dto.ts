@@ -34,6 +34,11 @@ export class UpdateBugDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
+  projectVersionId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
   projectKey?: string;
 
   @IsOptional()

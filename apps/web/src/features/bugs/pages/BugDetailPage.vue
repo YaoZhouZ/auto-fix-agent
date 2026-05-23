@@ -244,7 +244,11 @@ function openRunLogs(run: AgentRun) {
           </div>
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">项目</dt>
-            <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectKey }}</dd>
+            <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectVersion?.project?.name || bug.projectKey }}</dd>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-4">
+            <dt class="text-xs text-slate-500 font-medium">项目版本</dt>
+            <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectVersion?.name || '未绑定版本' }}</dd>
           </div>
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">目标分支</dt>

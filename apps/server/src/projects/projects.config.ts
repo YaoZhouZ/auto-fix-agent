@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export type PreviewProvider = 'MANUAL' | 'STATIC_NGINX' | 'AI_STATIC';
+export type ProjectVersionStatus = 'ACTIVE' | 'ARCHIVED';
 
 export type PreviewConfig = {
   provider: PreviewProvider;
@@ -24,6 +25,7 @@ export type ProjectConfig = {
   validationCommands: string[];
   preview?: PreviewConfig;
   enabled?: boolean;
+  versionStatus?: ProjectVersionStatus;
 };
 
 export function loadProjectConfigs() {

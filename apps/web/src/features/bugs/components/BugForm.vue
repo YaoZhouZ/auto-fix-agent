@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CreateBugPayload } from '../../../types/bugs';
-import type { Project } from '../../../types/projects';
+import type { Project, ProjectVersion } from '../../../types/projects';
 
 const props = defineProps<{
   form: CreateBugPayload;
@@ -9,24 +9,22 @@ const props = defineProps<{
   submittingLabel: string;
   resetLabel?: string;
   projects: Project[];
+  projectVersions: ProjectVersion[];
 }>();
 
 const emit = defineEmits<{
   submit: [];
   reset: [];
+  projectChange: [projectKey: string];
+  versionChange: [versionId: string];
 }>();
 
 function handleProjectChange(projectKey: string) {
-  props.form.projectKey = projectKey;
-  const project = props.projects.find((item) => item.projectKey === projectKey);
-  if (!project) {
-    return;
-  }
+  emit('projectChange', projectKey);
+}
 
-  props.form.repoUrl = project.repoUrl;
-  if (!props.form.targetBranch || props.form.targetBranch === 'main') {
-    props.form.targetBranch = project.defaultBranch;
-  }
+function handleVersionChange(versionId: string) {
+  emit('versionChange', versionId);
 }
 
 </script>
@@ -78,13 +76,29 @@ function handleProjectChange(projectKey: string) {
         <input v-else id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
       </div>
       <div class="grid gap-2">
-        <label class="text-sm text-slate-700 font-medium" for="bug-branch">目标分支</label>
-        <input id="bug-branch" v-model.trim="form.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required />
+        <label class="text-sm text-slate-700 font-medium" for="bug-version">项目版本</label>
+        <select
+          v-if="projectVersions.length"
+          id="bug-version"
+          class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
+          :value="form.projectVersionId || ''"
+          @change="handleVersionChange(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="version in projectVersions" :key="version.id || `${version.projectKey}-default`" :value="version.id || ''">
+            {{ version.name }} · {{ version.targetBranch }}
+          </option>
+        </select>
+        <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-500" disabled value="请先选择项目或维护项目版本" />
       </div>
       <div class="grid gap-2">
         <label class="text-sm text-slate-700 font-medium" for="bug-retries">最大重试</label>
         <input id="bug-retries" v-model.number="form.maxRetries" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" type="number" min="1" max="10" required />
       </div>
+    </div>
+
+    <div class="grid gap-2">
+      <label class="text-sm text-slate-700 font-medium" for="bug-branch">目标分支</label>
+      <input id="bug-branch" v-model.trim="form.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="选择版本后自动带出，提交时以版本分支为准" />
     </div>
 
     <div class="grid gap-2">

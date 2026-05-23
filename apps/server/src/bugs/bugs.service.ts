@@ -24,15 +24,12 @@ export class BugsService {
   ) {}
 
   async create(createBugDto: CreateBugDto, currentUser: AuthUser) {
-    const runtimeProject = await this.projectsService.resolveRuntimeConfig({
+    const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
       projectKey: createBugDto.projectKey,
       repoUrl: createBugDto.repoUrl || '',
-      targetBranch: createBugDto.targetBranch,
+      targetBranch: createBugDto.targetBranch || '',
+      projectVersionId: createBugDto.projectVersionId,
     });
-
-    if (!runtimeProject.enabled) {
-      throw new BadRequestException(`项目 ${createBugDto.projectKey} 已禁用，不能继续提交新 Bug`);
-    }
 
     if (!runtimeProject.repoUrl) {
       throw new BadRequestException('目标仓库不能为空，请先维护项目仓库或在 Bug 中填写仓库地址');
@@ -41,8 +38,10 @@ export class BugsService {
     return this.prisma.bug.create({
       data: {
         ...createBugDto,
+        projectKey: runtimeProject.projectKey,
+        projectVersionId: createBugDto.projectVersionId || null,
         repoUrl: runtimeProject.repoUrl,
-        targetBranch: createBugDto.targetBranch || runtimeProject.defaultBranch,
+        targetBranch: runtimeProject.defaultBranch,
         reporterId: currentUser.id,
       },
       include: this.bugInclude(),
@@ -83,9 +82,25 @@ export class BugsService {
       throw new BadRequestException('No fields to update');
     }
 
+    const updateData = { ...updateBugDto };
+
+    if (updateBugDto.projectVersionId !== undefined) {
+      const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
+        projectKey: updateBugDto.projectKey || bug.projectKey,
+        repoUrl: updateBugDto.repoUrl || bug.repoUrl,
+        targetBranch: updateBugDto.targetBranch || bug.targetBranch,
+        projectVersionId: updateBugDto.projectVersionId || null,
+      });
+
+      updateData.projectKey = runtimeProject.projectKey;
+      updateData.repoUrl = runtimeProject.repoUrl;
+      updateData.targetBranch = runtimeProject.defaultBranch;
+      updateData.projectVersionId = updateBugDto.projectVersionId || null;
+    }
+
     return this.prisma.bug.update({
       where: { id },
-      data: updateBugDto,
+      data: updateData,
       include: this.bugInclude(),
     });
   }
@@ -270,6 +285,21 @@ export class BugsService {
           enabled: true,
         },
       },
+      projectVersion: {
+        select: {
+          id: true,
+          name: true,
+          targetBranch: true,
+          status: true,
+          description: true,
+          project: {
+            select: {
+              projectKey: true,
+              name: true,
+            },
+          },
+        },
+      },
     };
   }
 
@@ -287,6 +317,7 @@ export class BugsService {
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
       targetBranch: bug.targetBranch,
+      projectVersionId: bug.projectVersionId,
     });
 
     await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);

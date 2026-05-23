@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { getProject } from '../../../api/projects';
-import type { Project } from '../../../types/projects';
+import { createProjectVersion, getProject, listProjectVersions, updateProjectVersion } from '../../../api/projects';
+import type { Project, ProjectVersion, ProjectVersionPayload } from '../../../types/projects';
 
 const route = useRoute();
 const router = useRouter();
 const project = ref<Project | null>(null);
+const versions = ref<ProjectVersion[]>([]);
 const isLoading = ref(false);
+const isVersionSubmitting = ref(false);
 const errorMessage = ref('');
+const versionErrorMessage = ref('');
+const versionForm = reactive<ProjectVersionPayload>({
+  name: '',
+  targetBranch: '',
+  status: 'ACTIVE',
+  description: '',
+});
 
 onMounted(() => {
   void loadProject();
@@ -19,7 +28,7 @@ watch(() => route.params.projectKey, () => {
 });
 
 async function loadProject() {
-  const projectKey = typeof route.params.projectKey === 'string' ? route.params.projectKey : '';
+  const projectKey = currentProjectKey();
   if (!projectKey) {
     void router.push('/projects');
     return;
@@ -29,13 +38,74 @@ async function loadProject() {
   errorMessage.value = '';
 
   try {
-    project.value = await getProject(projectKey);
+    const [projectDetail, projectVersions] = await Promise.all([
+      getProject(projectKey),
+      listProjectVersions(projectKey),
+    ]);
+    project.value = projectDetail;
+    versions.value = projectVersions;
   } catch (error) {
     project.value = null;
+    versions.value = [];
     errorMessage.value = error instanceof Error ? error.message : '项目详情加载失败';
   } finally {
     isLoading.value = false;
   }
+}
+
+async function submitVersion() {
+  if (!project.value) {
+    return;
+  }
+
+  versionErrorMessage.value = '';
+  isVersionSubmitting.value = true;
+
+  try {
+    await createProjectVersion(project.value.projectKey, {
+      name: versionForm.name,
+      targetBranch: versionForm.targetBranch,
+      status: versionForm.status,
+      description: versionForm.description,
+    });
+    resetVersionForm();
+    versions.value = await listProjectVersions(project.value.projectKey);
+  } catch (error) {
+    versionErrorMessage.value = error instanceof Error ? error.message : '版本保存失败';
+  } finally {
+    isVersionSubmitting.value = false;
+  }
+}
+
+async function toggleVersionStatus(version: ProjectVersion) {
+  if (!project.value || !version.id) {
+    return;
+  }
+
+  versionErrorMessage.value = '';
+  isVersionSubmitting.value = true;
+
+  try {
+    await updateProjectVersion(project.value.projectKey, version.id, {
+      status: version.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE',
+    });
+    versions.value = await listProjectVersions(project.value.projectKey);
+  } catch (error) {
+    versionErrorMessage.value = error instanceof Error ? error.message : '版本状态更新失败';
+  } finally {
+    isVersionSubmitting.value = false;
+  }
+}
+
+function resetVersionForm() {
+  versionForm.name = '';
+  versionForm.targetBranch = project.value?.defaultBranch || 'main';
+  versionForm.status = 'ACTIVE';
+  versionForm.description = '';
+}
+
+function currentProjectKey() {
+  return typeof route.params.projectKey === 'string' ? route.params.projectKey : '';
 }
 
 function navigateTo(path: string) {
@@ -48,7 +118,7 @@ function navigateTo(path: string) {
     <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col">
       <div>
         <h1 class="text-xl text-slate-900 font-semibold">项目详情</h1>
-        <p class="mt-1 text-sm text-slate-500">查看 Agent 运行时读取的项目配置。</p>
+        <p class="mt-1 text-sm text-slate-500">查看 Agent 运行时读取的项目配置与版本分支。</p>
       </div>
       <div class="flex gap-2">
         <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="navigateTo('/projects')">返回列表</button>
@@ -81,6 +151,65 @@ function navigateTo(path: string) {
           <dd class="mt-1 font-mono text-sm text-slate-900 font-semibold">{{ project.defaultBranch }}</dd>
         </div>
       </dl>
+
+      <section class="rounded-lg border border-slate-200 p-5">
+        <div class="flex items-start justify-between gap-4 max-lg:flex-col">
+          <div>
+            <h3 class="text-base text-slate-900 font-semibold">项目版本</h3>
+            <p class="mt-1 text-sm text-slate-500">Bug 提交会绑定版本，并使用版本的目标分支运行 Agent。</p>
+          </div>
+          <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ versions.length }} 个版本</span>
+        </div>
+
+        <div v-if="versionErrorMessage" class="mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ versionErrorMessage }}</div>
+
+        <div class="mt-4 overflow-x-auto">
+          <table class="min-w-full table-fixed divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs text-slate-500 font-semibold uppercase tracking-wide">
+              <tr>
+                <th class="w-[28%] px-4 py-3 text-left">版本</th>
+                <th class="w-[22%] px-4 py-3 text-left">目标分支</th>
+                <th class="w-[16%] px-4 py-3 text-left">状态</th>
+                <th class="w-[24%] px-4 py-3 text-left">说明</th>
+                <th class="w-[10%] px-4 py-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+              <tr v-for="version in versions" :key="version.id || `${version.projectKey}-default`">
+                <td class="px-4 py-3 text-slate-900 font-medium">{{ version.name }}</td>
+                <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ version.targetBranch }}</td>
+                <td class="px-4 py-3">
+                  <span :class="version.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'" class="rounded-full px-2.5 py-1 text-xs font-medium">
+                    {{ version.status === 'ACTIVE' ? '启用中' : '已归档' }}
+                  </span>
+                </td>
+                <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
+                <td class="px-4 py-3 text-right">
+                  <button
+                    v-if="version.id"
+                    class="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    type="button"
+                    :disabled="isVersionSubmitting"
+                    @click="toggleVersionStatus(version)"
+                  >
+                    {{ version.status === 'ACTIVE' ? '归档' : '启用' }}
+                  </button>
+                  <span v-else class="text-xs text-slate-400">兜底</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <form class="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px] gap-3 rounded-lg bg-slate-50 p-4 max-lg:grid-cols-1" @submit.prevent="submitVersion">
+          <input v-model.trim="versionForm.name" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="版本名称，例如：v1.0" />
+          <input v-model.trim="versionForm.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="目标分支，例如：release/v1.0" />
+          <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="isVersionSubmitting">
+            新增版本
+          </button>
+          <textarea v-model.trim="versionForm.description" class="col-span-3 min-h-18 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 max-lg:col-span-1" placeholder="版本说明，可选" />
+        </form>
+      </section>
 
       <section class="rounded-lg border border-slate-200 p-5">
         <h3 class="text-base text-slate-900 font-semibold">验证命令</h3>

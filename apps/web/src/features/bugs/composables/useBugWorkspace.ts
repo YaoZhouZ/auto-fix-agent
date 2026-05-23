@@ -1,10 +1,10 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
-import { listEnabledProjects } from '../../../api/projects';
+import { listActiveProjectVersions, listEnabledProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
-import type { Project } from '../../../types/projects';
+import type { Project, ProjectVersion } from '../../../types/projects';
 import type { AgentRunnerType, Bug, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit' | 'projects';
@@ -27,6 +27,7 @@ const defaultForm: CreateBugPayload = {
   actualResult: '',
   environment: '',
   projectKey: 'demo',
+  projectVersionId: null,
   repoUrl: '',
   targetBranch: 'main',
   maxRetries: 3,
@@ -39,6 +40,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   const selectedBug = ref<Bug | null>(null);
   const users = ref<AuthUser[]>([]);
   const projects = ref<Project[]>([]);
+  const projectVersions = ref<ProjectVersion[]>([]);
   const bugListScope = ref<BugListScope>('ALL');
   const route = useRoute();
   const router = useRouter();
@@ -88,6 +90,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
         selectedBug.value = null;
         users.value = [];
         projects.value = [];
+        projectVersions.value = [];
         bugListScope.value = 'ALL';
         closeEventSource();
         return;
@@ -308,6 +311,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   function resetForm() {
     Object.assign(form, defaultForm);
+    projectVersions.value = [];
   }
 
   function resetEditForm() {
@@ -381,8 +385,49 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   async function loadProjectOptions() {
     try {
       projects.value = await listEnabledProjects();
+      if (form.projectKey) {
+        await loadProjectVersions(form.projectKey);
+      }
     } catch {
       projects.value = [];
+      projectVersions.value = [];
+    }
+  }
+
+  async function loadProjectVersions(projectKey: string) {
+    try {
+      projectVersions.value = await listActiveProjectVersions(projectKey);
+    } catch {
+      projectVersions.value = [];
+    }
+  }
+
+  async function changeBugProject(projectKey: string) {
+    const project = projects.value.find((item) => item.projectKey === projectKey);
+    form.projectKey = projectKey;
+    form.projectVersionId = null;
+
+    if (project) {
+      form.repoUrl = project.repoUrl;
+      form.targetBranch = project.defaultBranch;
+    }
+
+    await loadProjectVersions(projectKey);
+
+    const firstVersion = projectVersions.value[0];
+    if (firstVersion?.id) {
+      changeBugVersion(firstVersion.id);
+    } else if (firstVersion) {
+      form.targetBranch = firstVersion.targetBranch;
+    }
+  }
+
+  function changeBugVersion(versionId: string) {
+    const version = projectVersions.value.find((item) => item.id === versionId);
+    form.projectVersionId = version?.id || null;
+
+    if (version) {
+      form.targetBranch = version.targetBranch;
     }
   }
 
@@ -477,6 +522,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       environment: bug.environment,
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
+      projectVersionId: bug.projectVersionId,
       targetBranch: bug.targetBranch,
       maxRetries: bug.maxRetries,
     });
@@ -522,6 +568,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     selectedBug,
     users,
     projects,
+    projectVersions,
     bugListScope,
     form,
     currentView,
@@ -531,6 +578,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     enableMockAgent,
     navigateTo,
     setBugListScope,
+    changeBugProject,
+    changeBugVersion,
     submitBug,
     submitBugUpdate,
     cancelCurrentBug,

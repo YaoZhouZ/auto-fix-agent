@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import BugForm from '../components/BugForm.vue';
 import type { CreateBugPayload } from '../../../types/bugs';
-import type { Project } from '../../../types/projects';
+import type { Project, ProjectVersion } from '../../../types/projects';
 
 defineProps<{
   form: CreateBugPayload;
   isLoading: boolean;
   isSubmitting: boolean;
   projects: Project[];
+  projectVersions: ProjectVersion[];
 }>();
 
 const emit = defineEmits<{
   submit: [];
   reset: [];
   navigate: [hash: string];
+  projectChange: [projectKey: string];
+  versionChange: [versionId: string];
 }>();
 </script>
 
@@ -39,10 +42,13 @@ const emit = defineEmits<{
       :form="form"
       :is-submitting="isSubmitting"
       :projects="projects"
+      :project-versions="projectVersions"
       reset-label="还原"
       submit-label="保存修改"
       submitting-label="保存中..."
+      @project-change="emit('projectChange', $event)"
       @reset="emit('reset')"
+      @version-change="emit('versionChange', $event)"
       @submit="emit('submit')"
     />
   </section>

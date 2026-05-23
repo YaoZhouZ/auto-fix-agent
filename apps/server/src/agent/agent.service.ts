@@ -29,6 +29,7 @@ type AgentBug = {
   actualResult: string;
   environment: string;
   projectKey: string;
+  projectVersionId: string | null;
   repoUrl: string;
   targetBranch: string;
   maxRetries: number;
@@ -467,6 +468,7 @@ ${lastFailure}
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
       targetBranch: bug.targetBranch,
+      projectVersionId: bug.projectVersionId,
     });
   }
 

@@ -13,6 +13,7 @@ export type PreviewConfig = {
 };
 
 export type ProjectSource = 'DATABASE' | 'CONFIG';
+export type ProjectVersionStatus = 'ACTIVE' | 'ARCHIVED';
 
 export type Project = {
   id: string | null;
@@ -38,4 +39,29 @@ export type ProjectPayload = {
   validationCommands: string[];
   previewConfig?: PreviewConfig | null;
   enabled: boolean;
+};
+
+
+export type ProjectVersion = {
+  id: string | null;
+  projectId: string | null;
+  projectKey: string;
+  name: string;
+  targetBranch: string;
+  status: ProjectVersionStatus;
+  description: string | null;
+  source: ProjectSource;
+  createdAt: string | null;
+  updatedAt: string | null;
+  project?: {
+    projectKey: string;
+    name: string;
+  };
+};
+
+export type ProjectVersionPayload = {
+  name: string;
+  targetBranch: string;
+  status: ProjectVersionStatus;
+  description?: string;
 };

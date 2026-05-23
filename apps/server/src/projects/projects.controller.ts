@@ -4,7 +4,9 @@ import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { CreateProjectVersionDto } from './dto/create-project-version.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
 import { ProjectsService } from './projects.service';
 
 @UseGuards(AuthGuard)
@@ -20,6 +22,38 @@ export class ProjectsController {
   @Get('enabled')
   listEnabled() {
     return this.projectsService.listEnabled();
+  }
+
+
+  @Get(':projectKey/versions')
+  listVersions(@Param('projectKey') projectKey: string) {
+    return this.projectsService.listVersions(projectKey);
+  }
+
+  @Get(':projectKey/versions/active')
+  listActiveVersions(@Param('projectKey') projectKey: string) {
+    return this.projectsService.listActiveVersions(projectKey);
+  }
+
+  @Post(':projectKey/versions')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  createVersion(
+    @Param('projectKey') projectKey: string,
+    @Body() createProjectVersionDto: CreateProjectVersionDto,
+  ) {
+    return this.projectsService.createVersion(projectKey, createProjectVersionDto);
+  }
+
+  @Patch(':projectKey/versions/:versionId')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  updateVersion(
+    @Param('projectKey') projectKey: string,
+    @Param('versionId') versionId: string,
+    @Body() updateProjectVersionDto: UpdateProjectVersionDto,
+  ) {
+    return this.projectsService.updateVersion(projectKey, versionId, updateProjectVersionDto);
   }
 
   @Get(':projectKey')

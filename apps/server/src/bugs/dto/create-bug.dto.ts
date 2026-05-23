@@ -25,6 +25,11 @@ export class CreateBugDto {
   @MinLength(1)
   environment!: string;
 
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  projectVersionId?: string | null;
+
   @IsString()
   @MinLength(1)
   projectKey!: string;
@@ -34,9 +39,10 @@ export class CreateBugDto {
   @MinLength(1)
   repoUrl?: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  targetBranch!: string;
+  targetBranch?: string;
 
   @IsOptional()
   @IsInt()

@@ -1,11 +1,26 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Project } from '@prisma/client';
+import { Prisma, Project, ProjectVersion, ProjectVersionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { CreateProjectVersionDto } from './dto/create-project-version.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
 import { findProjectConfig, loadProjectConfigs, PreviewConfig, ProjectConfig } from './projects.config';
 
 export type ProjectSource = 'DATABASE' | 'CONFIG';
+
+export type ProjectVersionView = {
+  id: string | null;
+  projectId: string | null;
+  projectKey: string;
+  name: string;
+  targetBranch: string;
+  status: ProjectVersionStatus;
+  description: string | null;
+  source: ProjectSource;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
 
 export type ProjectView = Omit<ProjectConfig, 'description'> & {
   id: string | null;
@@ -66,7 +81,15 @@ export class ProjectsService {
     }
 
     const project = await this.prisma.project.create({
-      data: this.toCreateData(createProjectDto),
+      data: {
+        ...this.toCreateData(createProjectDto),
+        versions: {
+          create: {
+            name: '默认版本',
+            targetBranch: createProjectDto.defaultBranch?.trim() || 'main',
+          },
+        },
+      },
     });
 
     return this.fromDatabase(project);
@@ -89,26 +112,123 @@ export class ProjectsService {
     }
 
     const project = await this.prisma.project.create({
-      data: this.toCreateData({
-        projectKey,
-        name: updateProjectDto.name || this.defaultProjectName(configProject),
-        description: updateProjectDto.description ?? undefined,
-        repoUrl: updateProjectDto.repoUrl || configProject.repoUrl,
-        defaultBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
-        validationCommands: updateProjectDto.validationCommands ?? configProject.validationCommands,
-        previewConfig: updateProjectDto.previewConfig ?? configProject.preview,
-        enabled: updateProjectDto.enabled ?? true,
-      }),
+      data: {
+        ...this.toCreateData({
+          projectKey,
+          name: updateProjectDto.name || this.defaultProjectName(configProject),
+          description: updateProjectDto.description ?? undefined,
+          repoUrl: updateProjectDto.repoUrl || configProject.repoUrl,
+          defaultBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
+          validationCommands: updateProjectDto.validationCommands ?? configProject.validationCommands,
+          previewConfig: updateProjectDto.previewConfig ?? configProject.preview,
+          enabled: updateProjectDto.enabled ?? true,
+        }),
+        versions: {
+          create: {
+            name: '默认版本',
+            targetBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
+          },
+        },
+      },
     });
 
     return this.fromDatabase(project);
+  }
+
+  async listVersions(projectKey: string) {
+    const project = await this.findProjectRecord(projectKey);
+    if (!project) {
+      const configProject = findProjectConfig(projectKey);
+      if (!configProject) {
+        throw new NotFoundException(`项目 ${projectKey} 不存在`);
+      }
+
+      return [this.fromConfigVersion(configProject)];
+    }
+
+    const versions = await this.prisma.projectVersion.findMany({
+      where: { projectId: project.id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (versions.length > 0) {
+      return versions.map((version) => this.fromVersion(project, version));
+    }
+
+    return [await this.createDefaultVersion(project)];
+  }
+
+  async listActiveVersions(projectKey: string) {
+    return (await this.listVersions(projectKey)).filter((version) => version.status === ProjectVersionStatus.ACTIVE);
+  }
+
+  async createVersion(projectKey: string, createProjectVersionDto: CreateProjectVersionDto) {
+    const project = await this.findProjectRecord(projectKey);
+    if (!project) {
+      throw new BadRequestException('请先将 projects.json 兜底项目编辑迁移到数据库，再维护版本');
+    }
+
+    const version = await this.prisma.projectVersion.create({
+      data: {
+        projectId: project.id,
+        name: createProjectVersionDto.name.trim(),
+        targetBranch: createProjectVersionDto.targetBranch.trim(),
+        status: createProjectVersionDto.status ?? ProjectVersionStatus.ACTIVE,
+        description: createProjectVersionDto.description?.trim() || null,
+      },
+    });
+
+    return this.fromVersion(project, version);
+  }
+
+  async updateVersion(projectKey: string, versionId: string, updateProjectVersionDto: UpdateProjectVersionDto) {
+    const project = await this.findProjectRecordOrThrow(projectKey);
+    const existingVersion = await this.prisma.projectVersion.findFirst({
+      where: { id: versionId, projectId: project.id },
+    });
+    if (!existingVersion) {
+      throw new NotFoundException(`版本 ${versionId} 不存在`);
+    }
+
+    const version = await this.prisma.projectVersion.update({
+      where: { id: versionId },
+      data: {
+        ...(updateProjectVersionDto.name !== undefined ? { name: updateProjectVersionDto.name.trim() } : {}),
+        ...(updateProjectVersionDto.targetBranch !== undefined ? { targetBranch: updateProjectVersionDto.targetBranch.trim() } : {}),
+        ...(updateProjectVersionDto.status !== undefined ? { status: updateProjectVersionDto.status } : {}),
+        ...(updateProjectVersionDto.description !== undefined ? { description: updateProjectVersionDto.description?.trim() || null } : {}),
+      },
+    });
+
+    return this.fromVersion(project, version);
   }
 
   async resolveRuntimeConfig(input: {
     projectKey: string;
     repoUrl: string;
     targetBranch: string;
+    projectVersionId?: string | null;
   }) {
+    if (input.projectVersionId) {
+      const version = await this.prisma.projectVersion.findUnique({
+        where: { id: input.projectVersionId },
+        include: { project: true },
+      });
+      if (!version) {
+        throw new NotFoundException(`项目版本 ${input.projectVersionId} 不存在`);
+      }
+
+      return {
+        projectKey: version.project.projectKey,
+        repoUrl: version.project.repoUrl,
+        defaultBranch: version.targetBranch,
+        validationCommands: this.readStringArray(version.project.validationCommands),
+        preview: this.readPreviewConfig(version.project.previewConfig),
+        enabled: version.project.enabled,
+        versionStatus: version.status,
+      } satisfies ProjectConfig;
+    }
+
     const projectConfig = await this.find(input.projectKey);
 
     return {
@@ -119,6 +239,50 @@ export class ProjectsService {
       preview: projectConfig?.preview,
       enabled: projectConfig?.enabled ?? true,
     } satisfies ProjectConfig;
+  }
+
+  async resolveBugSubmissionConfig(input: {
+    projectKey: string;
+    repoUrl: string;
+    targetBranch: string;
+    projectVersionId?: string | null;
+  }) {
+    const runtimeConfig = await this.resolveRuntimeConfig(input);
+
+    if (!runtimeConfig.enabled) {
+      throw new BadRequestException(`项目 ${runtimeConfig.projectKey} 已禁用，不能继续提交新 Bug`);
+    }
+
+    if (runtimeConfig.versionStatus === ProjectVersionStatus.ARCHIVED) {
+      throw new BadRequestException('该项目版本已归档，不能继续提交新 Bug');
+    }
+
+    return runtimeConfig;
+  }
+
+  private async findProjectRecord(projectKey: string) {
+    return this.prisma.project.findUnique({ where: { projectKey } });
+  }
+
+  private async findProjectRecordOrThrow(projectKey: string) {
+    const project = await this.findProjectRecord(projectKey);
+    if (!project) {
+      throw new NotFoundException(`项目 ${projectKey} 不存在`);
+    }
+
+    return project;
+  }
+
+  private async createDefaultVersion(project: Project) {
+    const version = await this.prisma.projectVersion.create({
+      data: {
+        projectId: project.id,
+        name: '默认版本',
+        targetBranch: project.defaultBranch,
+      },
+    });
+
+    return this.fromVersion(project, version);
   }
 
   private toCreateData(createProjectDto: CreateProjectDto): Prisma.ProjectCreateInput {
@@ -182,6 +346,36 @@ export class ProjectsService {
       validationCommands: project.validationCommands || [],
       preview: project.preview,
       enabled: project.enabled ?? true,
+      source: 'CONFIG',
+      createdAt: null,
+      updatedAt: null,
+    };
+  }
+
+  private fromVersion(project: Project, version: ProjectVersion): ProjectVersionView {
+    return {
+      id: version.id,
+      projectId: project.id,
+      projectKey: project.projectKey,
+      name: version.name,
+      targetBranch: version.targetBranch,
+      status: version.status,
+      description: version.description,
+      source: 'DATABASE',
+      createdAt: version.createdAt,
+      updatedAt: version.updatedAt,
+    };
+  }
+
+  private fromConfigVersion(project: ProjectConfig): ProjectVersionView {
+    return {
+      id: null,
+      projectId: null,
+      projectKey: project.projectKey,
+      name: '默认版本',
+      targetBranch: project.defaultBranch,
+      status: ProjectVersionStatus.ACTIVE,
+      description: 'projects.json 兜底版本',
       source: 'CONFIG',
       createdAt: null,
       updatedAt: null,

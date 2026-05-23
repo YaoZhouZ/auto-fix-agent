@@ -2,7 +2,7 @@
 
 AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-当前代码进入产品体验改造 PX-1：项目管理模型阶段，已新增数据库项目配置、项目管理页面、数据库优先 projects.json 兜底解析，以及 Bug 表单项目选择能力。
+当前代码进入产品体验改造 PX-2：项目版本管理阶段，已新增项目版本模型、版本维护 API、项目详情版本管理和 Bug 提交时绑定项目版本能力。
 
 ## 技术栈
 
@@ -330,6 +330,15 @@ pnpm build:web
 - 禁用项目不允许继续提交新 Bug，避免 Agent 使用已下线项目配置。
 - 前端新增 `#/projects`、`#/projects/new`、`#/projects/:projectKey`、`#/projects/:projectKey/edit` 项目管理页面。
 - Bug 表单支持从启用项目中选择项目，并自动带出仓库地址和默认分支，目标分支仍允许手动调整。
+
+## PX-2 交付内容
+
+- 新增 `ProjectVersion` 数据模型和 `ProjectVersionStatus`，版本归属于具体项目。
+- Bug 新增 `projectVersionId`，新建 Bug 可绑定项目版本。
+- 新增项目版本 API：`GET /api/projects/:projectKey/versions`、`GET /api/projects/:projectKey/versions/active`、`POST /api/projects/:projectKey/versions`、`PATCH /api/projects/:projectKey/versions/:versionId`。
+- Bug 创建时通过 `projectVersionId` 自动解析项目仓库、版本目标分支、验证命令和预览配置。
+- 已归档版本不允许继续提交新 Bug，避免测试继续进入关闭迭代。
+- 前端项目详情页支持维护版本，Bug 表单支持选择项目版本并自动带出目标分支。
 
 ## 静态预览联调
 

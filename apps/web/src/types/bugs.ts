@@ -1,4 +1,5 @@
 import type { AuthUser } from './auth';
+import type { ProjectVersion } from './projects';
 
 export type BugStatus =
   | 'PENDING'
@@ -35,6 +36,8 @@ export type Bug = {
   actualResult: string;
   environment: string;
   projectKey: string;
+  projectVersionId: string | null;
+  projectVersion: ProjectVersion | null;
   repoUrl?: string;
   targetBranch: string;
   status: BugStatus;
@@ -65,8 +68,9 @@ export type CreateBugPayload = {
   actualResult: string;
   environment: string;
   projectKey: string;
+  projectVersionId?: string | null;
   repoUrl?: string;
-  targetBranch: string;
+  targetBranch?: string;
   maxRetries: number;
 };
 

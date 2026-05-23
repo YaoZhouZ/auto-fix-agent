@@ -52,6 +52,7 @@ export class MergeDeliveryService {
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
       targetBranch: bug.targetBranch,
+      projectVersionId: bug.projectVersionId,
     });
 
     const input = {
