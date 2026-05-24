@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug } from '../../../api/bugs';
-import { listActiveProjectVersions, listEnabledProjects } from '../../../api/projects';
+import { listActiveProjectVersions, listProjectVersions, listProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
@@ -26,10 +26,10 @@ const defaultForm: CreateBugPayload = {
   expectedResult: '',
   actualResult: '',
   environment: '',
-  projectKey: 'demo',
-  projectVersionId: null,
+  projectKey: '',
+  projectVersionId: '',
   repoUrl: '',
-  targetBranch: 'main',
+  targetBranch: '',
   maxRetries: 3,
 };
 
@@ -41,6 +41,9 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   const users = ref<AuthUser[]>([]);
   const projects = ref<Project[]>([]);
   const projectVersions = ref<ProjectVersion[]>([]);
+  const bugListProjectKey = ref('');
+  const bugListVersionId = ref('');
+  const bugListVersions = ref<ProjectVersion[]>([]);
   const bugListScope = ref<BugListScope>('ALL');
   const bugFailureReason = ref<BugFailureReason | 'ALL'>('ALL');
   const route = useRoute();
@@ -96,6 +99,9 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
         users.value = [];
         projects.value = [];
         projectVersions.value = [];
+        bugListProjectKey.value = '';
+        bugListVersionId.value = '';
+        bugListVersions.value = [];
         bugListScope.value = 'ALL';
         bugFailureReason.value = 'ALL';
         closeEventSource();
@@ -114,16 +120,18 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     toastTimers.clear();
   });
 
-  function syncBugListScopeFromRoute() {
+  function syncBugListQueryFromRoute() {
     const scope = route.query.scope;
-    if (typeof scope === 'string' && ['ALL', 'REPORTED_BY_ME', 'ASSIGNED_TO_ME', 'PENDING_QA_ME'].includes(scope)) {
-      bugListScope.value = scope as BugListScope;
-    }
+    bugListScope.value = typeof scope === 'string' && ['ALL', 'REPORTED_BY_ME', 'ASSIGNED_TO_ME', 'PENDING_QA_ME'].includes(scope)
+      ? scope as BugListScope
+      : 'ALL';
 
     const failureReason = route.query.failureReason;
-    if (typeof failureReason === 'string' && ['ALL', 'CODEX_TIMEOUT', 'MERGE_CONFLICT', 'BUILD_FAILED', 'PERMISSION_DENIED', 'PREVIEW_FAILED', 'QA_REJECTED', 'MANUAL_HANDOFF', 'UNKNOWN'].includes(failureReason)) {
-      bugFailureReason.value = failureReason as BugFailureReason | 'ALL';
-    }
+    bugFailureReason.value = typeof failureReason === 'string' && ['ALL', 'CODEX_TIMEOUT', 'MERGE_CONFLICT', 'BUILD_FAILED', 'PERMISSION_DENIED', 'PREVIEW_FAILED', 'QA_REJECTED', 'MANUAL_HANDOFF', 'UNKNOWN'].includes(failureReason)
+      ? failureReason as BugFailureReason | 'ALL'
+      : 'ALL';
+
+    bugListProjectKey.value = typeof route.query.projectKey === 'string' ? route.query.projectKey : '';
   }
 
   function canLoadWorkspace() {
@@ -329,7 +337,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
   function resetForm() {
-    Object.assign(form, defaultForm);
+    Object.assign(form, { ...defaultForm, environment: getBrowserEnvironmentInfo() });
     projectVersions.value = [];
   }
 
@@ -346,7 +354,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     clearMessages();
     closeEventSource();
-    syncBugListScopeFromRoute();
+    syncBugListQueryFromRoute();
 
     if (currentView.value === 'dashboard') {
       selectedBug.value = null;
@@ -372,18 +380,59 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     if (currentView.value === 'create') {
       resetForm();
+      applyBugCreateContextFromRoute();
       await loadProjectOptions();
+      applyBugCreateVersionFromRoute();
       return;
     }
 
+    await loadBugListContext();
     await loadBugs();
+  }
+
+  async function loadBugListContext() {
+    if (!bugListProjectKey.value) {
+      bugListVersionId.value = '';
+      bugListVersions.value = [];
+      return;
+    }
+
+    try {
+      if (projects.value.length === 0) {
+        projects.value = await listProjects();
+      }
+      bugListVersions.value = await listProjectVersions(bugListProjectKey.value);
+    } catch (error) {
+      bugListVersionId.value = '';
+      bugListVersions.value = [];
+      setError(error);
+    }
+
+    const routeVersionId = typeof route.query.versionId === 'string' ? route.query.versionId : '';
+    const matchedVersion = bugListVersions.value.find((version) => version.id === routeVersionId);
+    const fallbackVersion = bugListVersions.value[0];
+    bugListVersionId.value = matchedVersion?.id || fallbackVersion?.id || '';
+
+    if (bugListVersionId.value && routeVersionId !== bugListVersionId.value) {
+      void router.replace({
+        path: '/bugs',
+        query: {
+          ...route.query,
+          projectKey: bugListProjectKey.value,
+          versionId: bugListVersionId.value,
+        },
+      });
+    }
   }
 
   async function loadBugs() {
     isLoading.value = true;
 
     try {
-      bugs.value = await listBugs(bugListScope.value, bugFailureReason.value);
+      bugs.value = await listBugs(bugListScope.value, bugFailureReason.value, {
+        projectKey: bugListProjectKey.value || undefined,
+        versionId: bugListVersionId.value || undefined,
+      });
     } catch (error) {
       setError(error);
     } finally {
@@ -398,7 +447,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
 
     bugFailureReason.value = reason;
-    await loadBugs();
+    await updateBugListRoute();
   }
 
   async function setBugListScope(scope: BugListScope) {
@@ -407,7 +456,37 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
 
     bugListScope.value = scope;
-    await loadBugs();
+    await updateBugListRoute();
+  }
+
+  function setBugListVersion(versionId: string) {
+    if (bugListVersionId.value === versionId) {
+      return;
+    }
+
+    bugListVersionId.value = versionId;
+    void updateBugListRoute();
+  }
+
+  async function updateBugListRoute() {
+    if (currentView.value !== 'list') {
+      await loadBugs();
+      return;
+    }
+
+    await router.push({
+      path: '/bugs',
+      query: buildBugListQuery(),
+    });
+  }
+
+  function buildBugListQuery() {
+    return {
+      ...(bugListProjectKey.value ? { projectKey: bugListProjectKey.value } : {}),
+      ...(bugListVersionId.value ? { versionId: bugListVersionId.value } : {}),
+      ...(bugListScope.value !== 'ALL' ? { scope: bugListScope.value } : {}),
+      ...(bugFailureReason.value !== 'ALL' ? { failureReason: bugFailureReason.value } : {}),
+    };
   }
 
   async function loadAssignableUsers() {
@@ -418,15 +497,57 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
+  function applyBugCreateContextFromRoute() {
+    const projectKey = route.query.projectKey;
+    const versionId = route.query.versionId;
+    form.projectKey = typeof projectKey === 'string' ? projectKey : '';
+    form.projectVersionId = typeof versionId === 'string' ? versionId : '';
+  }
+
+  function applyBugCreateVersionFromRoute() {
+    if (!form.projectVersionId) {
+      ensureSelectedProjectVersion();
+      return;
+    }
+
+    const version = projectVersions.value.find((item) => item.id === form.projectVersionId);
+    if (!version) {
+      form.projectVersionId = '';
+      form.targetBranch = '';
+      ensureSelectedProjectVersion();
+      return;
+    }
+
+    form.targetBranch = version.targetBranch;
+  }
+
+  function ensureSelectedProjectVersion() {
+    if (form.projectVersionId) {
+      const selectedVersion = projectVersions.value.find((item) => item.id === form.projectVersionId);
+      if (selectedVersion) {
+        form.targetBranch = selectedVersion.targetBranch;
+        return;
+      }
+    }
+
+    const firstVersion = projectVersions.value[0];
+    if (firstVersion?.id) {
+      changeBugVersion(firstVersion.id);
+    }
+  }
+
   async function loadProjectOptions() {
     try {
-      projects.value = await listEnabledProjects();
+      projects.value = await listProjects();
       const selectedProject = projects.value.find((project) => project.projectKey === form.projectKey);
       if (selectedProject) {
         applyProjectDefaults(selectedProject, false);
       }
       if (form.projectKey) {
         await loadProjectVersions(form.projectKey);
+        ensureSelectedProjectVersion();
+      } else {
+        projectVersions.value = [];
       }
     } catch {
       projects.value = [];
@@ -445,20 +566,25 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   function applyProjectDefaults(project: Project, overwriteEnvironment: boolean) {
     form.repoUrl = project.repoUrl;
-    form.targetBranch = project.defaultBranch;
-
-    if (project.defaultEnvironment && (overwriteEnvironment || !form.environment.trim())) {
-      form.environment = project.defaultEnvironment;
+    const environmentInfo = mergeEnvironmentInfo(project.defaultEnvironment);
+    if (overwriteEnvironment || !form.environment.trim() || form.environment === getBrowserEnvironmentInfo()) {
+      form.environment = environmentInfo;
     }
   }
 
   async function changeBugProject(projectKey: string) {
     const project = projects.value.find((item) => item.projectKey === projectKey);
     form.projectKey = projectKey;
-    form.projectVersionId = null;
+    form.projectVersionId = '';
 
     if (project) {
       applyProjectDefaults(project, true);
+    }
+
+    if (!projectKey) {
+      projectVersions.value = [];
+      form.targetBranch = '';
+      return;
     }
 
     await loadProjectVersions(projectKey);
@@ -466,14 +592,14 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     const firstVersion = projectVersions.value[0];
     if (firstVersion?.id) {
       changeBugVersion(firstVersion.id);
-    } else if (firstVersion) {
-      form.targetBranch = firstVersion.targetBranch;
+    } else {
+      form.targetBranch = '';
     }
   }
 
   function changeBugVersion(versionId: string) {
     const version = projectVersions.value.find((item) => item.id === versionId);
-    form.projectVersionId = version?.id || null;
+    form.projectVersionId = version?.id || '';
 
     if (version) {
       form.targetBranch = version.targetBranch;
@@ -561,6 +687,79 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
+  function mergeEnvironmentInfo(projectEnvironment?: string | null) {
+    const browserEnvironment = getBrowserEnvironmentInfo();
+    const normalizedProjectEnvironment = projectEnvironment?.trim();
+    if (!normalizedProjectEnvironment) {
+      return browserEnvironment;
+    }
+
+    return `${browserEnvironment}\n项目环境：${normalizedProjectEnvironment}`;
+  }
+
+  function getBrowserEnvironmentInfo() {
+    if (typeof navigator === 'undefined') {
+      return '';
+    }
+
+    return [
+      `浏览器：${detectBrowser(navigator.userAgent)}`,
+      `设备类型：${detectDeviceType()}`,
+      `系统：${detectOperatingSystem(navigator.userAgent)}`,
+      `屏幕：${typeof window === 'undefined' ? '未知' : `${window.screen.width}x${window.screen.height}`}`,
+      `语言：${navigator.language || '未知'}`,
+    ].join('\n');
+  }
+
+  function detectBrowser(userAgent: string) {
+    if (/Edg\//.test(userAgent)) {
+      return `Edge ${readVersion(userAgent, /Edg\/([\d.]+)/)}`;
+    }
+    if (/Chrome\//.test(userAgent) && !/Chromium\//.test(userAgent)) {
+      return `Chrome ${readVersion(userAgent, /Chrome\/([\d.]+)/)}`;
+    }
+    if (/Firefox\//.test(userAgent)) {
+      return `Firefox ${readVersion(userAgent, /Firefox\/([\d.]+)/)}`;
+    }
+    if (/Safari\//.test(userAgent) && /Version\//.test(userAgent)) {
+      return `Safari ${readVersion(userAgent, /Version\/([\d.]+)/)}`;
+    }
+
+    return '未知';
+  }
+
+  function detectDeviceType() {
+    if (typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      return '移动端';
+    }
+
+    return '桌面端';
+  }
+
+  function detectOperatingSystem(userAgent: string) {
+    if (/Windows NT/.test(userAgent)) {
+      return 'Windows';
+    }
+    if (/Mac OS X/.test(userAgent)) {
+      return 'macOS';
+    }
+    if (/Android/.test(userAgent)) {
+      return 'Android';
+    }
+    if (/iPhone|iPad|iPod/.test(userAgent)) {
+      return 'iOS';
+    }
+    if (/Linux/.test(userAgent)) {
+      return 'Linux';
+    }
+
+    return '未知';
+  }
+
+  function readVersion(userAgent: string, pattern: RegExp) {
+    return pattern.exec(userAgent)?.[1] || '未知版本';
+  }
+
   function fillFormFromBug(bug: Bug) {
     Object.assign(form, {
       title: bug.title,
@@ -571,7 +770,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       environment: bug.environment,
       projectKey: bug.projectKey,
       repoUrl: bug.repoUrl,
-      projectVersionId: bug.projectVersionId,
+      projectVersionId: bug.projectVersionId || '',
       targetBranch: bug.targetBranch,
       maxRetries: bug.maxRetries,
     });
@@ -618,6 +817,9 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     users,
     projects,
     projectVersions,
+    bugListProjectKey,
+    bugListVersionId,
+    bugListVersions,
     bugListScope,
     bugFailureReason,
     form,
@@ -629,6 +831,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     navigateTo,
     setBugListScope,
     setBugFailureReason,
+    setBugListVersion,
     changeBugProject,
     changeBugVersion,
     submitBug,

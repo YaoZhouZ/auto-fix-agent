@@ -16,6 +16,5 @@ export type RuntimeProjectConfig = {
   defaultBranch: string;
   validationCommands: string[];
   preview?: PreviewConfig;
-  enabled: boolean;
   versionStatus?: ProjectVersionStatus;
 };

@@ -25,10 +25,9 @@ export class CreateBugDto {
   @MinLength(1)
   environment!: string;
 
-  @IsOptional()
   @IsString()
   @MinLength(1)
-  projectVersionId?: string | null;
+  projectVersionId!: string;
 
   @IsString()
   @MinLength(1)

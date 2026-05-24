@@ -25,24 +25,6 @@ const emit = defineEmits<{
 const isAdvancedOpen = ref(false);
 const canUseAdvanced = computed(() => props.currentUser?.role === 'ADMIN');
 
-const reproduceTemplate = `操作路径：
-1.
-2.
-
-输入数据：
--
-
-实际结果：
--
-
-期望结果：
--
-
-环境信息：
-- 浏览器：
-- 系统：
-- 测试地址：`;
-
 function handleProjectChange(projectKey: string) {
   emit('projectChange', projectKey);
 }
@@ -51,13 +33,6 @@ function handleVersionChange(versionId: string) {
   emit('versionChange', versionId);
 }
 
-function applyReproduceTemplate() {
-  if (props.form.reproduceSteps.trim() && !window.confirm('当前复现步骤已有内容，确认用模板覆盖？')) {
-    return;
-  }
-
-  props.form.reproduceSteps = reproduceTemplate;
-}
 </script>
 
 <template>
@@ -96,14 +71,14 @@ function applyReproduceTemplate() {
             v-if="projectVersions.length"
             id="bug-version"
             class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
-            :value="form.projectVersionId || ''"
+            :value="form.projectVersionId"
             @change="handleVersionChange(($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="version in projectVersions" :key="version.id || `${version.projectKey}-default`" :value="version.id || ''">
+            <option v-for="version in projectVersions" :key="version.id" :value="version.id">
               {{ version.name }} · {{ version.targetBranch }}
             </option>
           </select>
-          <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value="请先选择项目或维护项目版本" />
+          <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value="该项目暂无可用版本，请先在项目详情中创建版本" />
         </div>
       </div>
     </section>
@@ -129,12 +104,7 @@ function applyReproduceTemplate() {
         </div>
 
         <div class="grid gap-2">
-          <div class="flex items-center justify-between gap-3">
-            <label class="text-sm text-slate-700 font-medium" for="bug-steps">复现步骤</label>
-            <button class="rounded-md border border-brand-200 px-3 py-1.5 text-xs text-brand-700 font-medium hover:bg-brand-50" type="button" @click="applyReproduceTemplate">
-              使用复现模板
-            </button>
-          </div>
+          <label class="text-sm text-slate-700 font-medium" for="bug-steps">复现步骤</label>
           <textarea id="bug-steps" v-model.trim="form.reproduceSteps" class="min-h-44 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="建议包含：操作路径、输入数据、实际结果、期望结果、环境信息。" />
         </div>
 
@@ -160,17 +130,13 @@ function applyReproduceTemplate() {
       <button class="flex w-full items-center justify-between text-left" type="button" @click="isAdvancedOpen = !isAdvancedOpen">
         <span>
           <span class="text-sm text-slate-900 font-semibold">管理员高级配置</span>
-          <span class="mt-1 block text-xs text-slate-500">仅用于临时覆盖仓库、目标分支和重试次数。</span>
+          <span class="mt-1 block text-xs text-slate-500">仅用于临时覆盖仓库和重试次数。</span>
         </span>
         <span class="text-xs text-brand-600 font-medium">{{ isAdvancedOpen ? '收起' : '展开' }}</span>
       </button>
 
       <div v-if="isAdvancedOpen" class="mt-4 grid gap-4">
         <div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
-          <div class="grid gap-2">
-            <label class="text-sm text-slate-700 font-medium" for="bug-branch">目标分支</label>
-            <input id="bug-branch" v-model.trim="form.targetBranch" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" placeholder="默认使用所选版本分支" />
-          </div>
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="bug-retries">最大重试</label>
             <input id="bug-retries" v-model.number="form.maxRetries" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" type="number" min="1" max="10" required />

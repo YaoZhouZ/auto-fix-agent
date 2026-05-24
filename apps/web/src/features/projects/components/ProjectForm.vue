@@ -55,18 +55,6 @@ const providerOptions: Array<{ value: PreviewProvider; label: string; descriptio
       <label class="text-sm text-slate-700 font-medium" for="project-env">默认环境说明</label>
       <textarea id="project-env" v-model.trim="form.defaultEnvironment" class="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" placeholder="例如：Chrome 最新版 / macOS / 测试环境 https://..." />
     </div>
-
-    <div class="grid grid-cols-[minmax(0,1fr)_160px] gap-4 max-md:grid-cols-1">
-      <div class="grid gap-2">
-        <label class="text-sm text-slate-700 font-medium" for="project-branch">默认分支</label>
-        <input id="project-branch" v-model.trim="form.defaultBranch" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="main" />
-      </div>
-      <label class="mt-7 inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm text-slate-700 max-md:mt-0">
-        <input v-model="form.enabled" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" type="checkbox" />
-        启用项目
-      </label>
-    </div>
-
     <div class="grid gap-2">
       <label class="text-sm text-slate-700 font-medium" for="project-validation">验证命令</label>
       <textarea

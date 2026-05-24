@@ -50,9 +50,14 @@ export class BugsService {
     });
   }
 
-  findAll(scope: BugListScope = 'ALL', currentUser?: AuthUser, failureReason: BugFailureReasonFilter = 'ALL') {
+  findAll(
+    scope: BugListScope = 'ALL',
+    currentUser?: AuthUser,
+    failureReason: BugFailureReasonFilter = 'ALL',
+    filters: { projectKey?: string; versionId?: string } = {},
+  ) {
     return this.prisma.bug.findMany({
-      where: this.buildListWhere(scope, currentUser, failureReason),
+      where: this.buildListWhere(scope, currentUser, failureReason, filters),
       include: this.bugInclude(),
       orderBy: { createdAt: 'desc' },
     });
@@ -265,8 +270,21 @@ export class BugsService {
     ].join('\n');
   }
 
-  private buildListWhere(scope: BugListScope, currentUser?: AuthUser, failureReason: BugFailureReasonFilter = 'ALL') {
+  private buildListWhere(
+    scope: BugListScope,
+    currentUser?: AuthUser,
+    failureReason: BugFailureReasonFilter = 'ALL',
+    filters: { projectKey?: string; versionId?: string } = {},
+  ) {
     const where: Prisma.BugWhereInput = {};
+
+    if (filters.projectKey) {
+      where.projectKey = filters.projectKey;
+    }
+
+    if (filters.versionId) {
+      where.projectVersionId = filters.versionId;
+    }
 
     if (failureReason !== 'ALL') {
       where.failureReason = failureReason;

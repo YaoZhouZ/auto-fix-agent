@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { PreviewConfig } from '../projects.config';
 
 export class CreateProjectDto {
@@ -27,11 +27,6 @@ export class CreateProjectDto {
   defaultEnvironment?: string;
 
   @IsOptional()
-  @IsString()
-  @MinLength(1)
-  defaultBranch?: string;
-
-  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   validationCommands?: string[];
@@ -39,8 +34,4 @@ export class CreateProjectDto {
   @IsOptional()
   @IsObject()
   previewConfig?: PreviewConfig;
-
-  @IsOptional()
-  @IsBoolean()
-  enabled?: boolean;
 }

@@ -54,25 +54,28 @@ function navigateTo(path: string) {
         class="group cursor-pointer rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-200 hover:shadow-md"
         role="button"
         tabindex="0"
-        @click="navigateTo(`/projects/${project.projectKey}`)"
-        @keydown.enter="navigateTo(`/projects/${project.projectKey}`)"
+        @click="navigateTo(`/bugs?projectKey=${project.projectKey}`)"
+        @keydown.enter="navigateTo(`/bugs?projectKey=${project.projectKey}`)"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <h2 class="truncate text-base text-slate-900 font-semibold group-hover:text-brand-700">{{ project.name }}</h2>
             <p class="mt-1 truncate font-mono text-xs text-slate-500">{{ project.projectKey }}</p>
           </div>
-          <span :class="project.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'" class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
-            {{ project.enabled ? '已启用' : '已禁用' }}
-          </span>
         </div>
 
         <p class="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-slate-500">
           {{ project.description || '暂无项目说明' }}
         </p>
 
-        <div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
-          <span class="truncate font-mono" :title="project.defaultBranch">{{ project.defaultBranch }}</span>
+        <div class="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4 text-xs">
+          <button
+            class="rounded-md px-2 py-1 text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900"
+            type="button"
+            @click.stop="navigateTo(`/projects/${project.projectKey}`)"
+          >
+            详情
+          </button>
           <button
             class="rounded-md px-2 py-1 text-brand-700 font-medium hover:bg-brand-50"
             type="button"

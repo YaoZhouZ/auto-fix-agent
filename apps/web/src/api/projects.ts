@@ -5,10 +5,6 @@ export function listProjects() {
   return request<Project[]>('/projects');
 }
 
-export function listEnabledProjects() {
-  return request<Project[]>('/projects/enabled');
-}
-
 export function getProject(projectKey: string) {
   return request<Project>(`/projects/${encodeURIComponent(projectKey)}`);
 }
@@ -27,6 +23,13 @@ export function updateProject(projectKey: string, payload: ProjectPayload) {
   });
 }
 
+
+
+export function deleteProject(projectKey: string) {
+  return request<Project>(`/projects/${encodeURIComponent(projectKey)}`, {
+    method: 'DELETE',
+  });
+}
 
 export function listProjectVersions(projectKey: string) {
   return request<ProjectVersion[]>(`/projects/${encodeURIComponent(projectKey)}/versions`);

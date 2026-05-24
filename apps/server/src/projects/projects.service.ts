@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus, QaStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
@@ -52,10 +54,6 @@ export class ProjectsService {
     return projects.map((project) => this.fromDatabase(project));
   }
 
-  async listEnabled() {
-    return (await this.list()).filter((project) => project.enabled);
-  }
-
   async create(createProjectDto: CreateProjectDto) {
     const existing = await this.find(createProjectDto.projectKey);
     if (existing) {
@@ -63,15 +61,7 @@ export class ProjectsService {
     }
 
     const project = await this.prisma.project.create({
-      data: {
-        ...this.toCreateData(createProjectDto),
-        versions: {
-          create: {
-            name: '默认版本',
-            targetBranch: createProjectDto.defaultBranch?.trim() || 'main',
-          },
-        },
-      },
+      data: this.toCreateData(createProjectDto),
     });
 
     return this.fromDatabase(project);
@@ -88,6 +78,27 @@ export class ProjectsService {
     return this.fromDatabase(project);
   }
 
+
+  async remove(projectKey: string) {
+    const project = await this.findProjectRecordOrThrow(projectKey);
+    const processingCount = await this.prisma.bug.count({
+      where: {
+        projectKey,
+        status: BugStatus.PROCESSING,
+      },
+    });
+
+    if (processingCount > 0) {
+      throw new BadRequestException(`项目 ${projectKey} 存在修复中的 Bug，不能删除`);
+    }
+
+    const bugs = await this.prisma.bug.findMany({ where: { projectKey } });
+    await Promise.all(bugs.map((bug) => this.cleanupBugArtifacts(bug)));
+
+    await this.prisma.bug.deleteMany({ where: { projectKey } });
+    return this.prisma.project.delete({ where: { id: project.id } });
+  }
+
   async listVersions(projectKey: string) {
     const project = await this.findProjectRecordOrThrow(projectKey);
 
@@ -96,11 +107,7 @@ export class ProjectsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (versions.length > 0) {
-      return versions.map((version) => this.fromVersion(project, version));
-    }
-
-    return [await this.createDefaultVersion(project)];
+    return versions.map((version) => this.fromVersion(project, version));
   }
 
   async listActiveVersions(projectKey: string) {
@@ -227,21 +234,11 @@ export class ProjectsService {
         defaultBranch: version.targetBranch,
         validationCommands: this.readStringArray(version.project.validationCommands),
         preview: this.readPreviewConfig(version.project.previewConfig),
-        enabled: version.project.enabled,
         versionStatus: version.status,
       } satisfies RuntimeProjectConfig;
     }
 
-    const projectConfig = await this.findOrThrow(input.projectKey);
-
-    return {
-      projectKey: projectConfig.projectKey,
-      repoUrl: projectConfig.repoUrl,
-      defaultBranch: projectConfig.defaultBranch || input.targetBranch,
-      validationCommands: projectConfig.validationCommands.filter(Boolean),
-      preview: projectConfig.preview,
-      enabled: projectConfig.enabled,
-    } satisfies RuntimeProjectConfig;
+    throw new BadRequestException('请先选择项目版本，项目版本用于确定目标分支');
   }
 
   async resolveBugSubmissionConfig(input: {
@@ -251,10 +248,6 @@ export class ProjectsService {
     projectVersionId?: string | null;
   }) {
     const runtimeConfig = await this.resolveRuntimeConfig(input);
-
-    if (!runtimeConfig.enabled) {
-      throw new BadRequestException(`项目 ${runtimeConfig.projectKey} 已禁用，不能继续提交新 Bug`);
-    }
 
     if (runtimeConfig.versionStatus === ProjectVersionStatus.ARCHIVED) {
       throw new BadRequestException('该项目版本已归档，不能继续提交新 Bug');
@@ -312,6 +305,44 @@ export class ProjectsService {
     return bugs.filter((bug) => versionId ? bug.projectVersionId === versionId : bug.projectVersionId === null);
   }
 
+
+  private async cleanupBugArtifacts(bug: Bug) {
+    await this.cleanupPreviewArtifact(bug.previewUrl);
+    await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
+  }
+
+  private async cleanupPreviewArtifact(previewUrl: string | null) {
+    if (!previewUrl) {
+      return;
+    }
+
+    const previewTarget = this.resolvePreviewTarget();
+    if (!previewUrl.startsWith(`${previewTarget.publicBaseUrl}/`)) {
+      return;
+    }
+
+    const previewId = previewUrl.slice(previewTarget.publicBaseUrl.length + 1).split('/').filter(Boolean)[0];
+    if (!previewId || previewId.includes('..') || previewId.includes('/')) {
+      return;
+    }
+
+    await rm(join(previewTarget.deployRoot, previewId), { recursive: true, force: true });
+  }
+
+  private resolvePreviewTarget() {
+    const previewRoot = process.env.AUTOFIX_PREVIEW_ROOT || '/tmp/autofix-previews';
+    const deployRoot = join(previewRoot, 'previews');
+    const publicBaseUrl = (process.env.AUTOFIX_PREVIEW_PUBLIC_BASE_URL || this.defaultPreviewPublicBaseUrl()).replace(/\/$/, '');
+
+    return { deployRoot, publicBaseUrl };
+  }
+
+  private defaultPreviewPublicBaseUrl() {
+    const host = process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
+    const port = process.env.AUTOFIX_PREVIEW_PORT || '8080';
+    return `http://${host}:${port}/previews`;
+  }
+
   private bugBoardInclude() {
     return {
       reporter: {
@@ -320,7 +351,6 @@ export class ProjectsService {
           username: true,
           displayName: true,
           role: true,
-          enabled: true,
         },
       },
       assignee: {
@@ -329,7 +359,6 @@ export class ProjectsService {
           username: true,
           displayName: true,
           role: true,
-          enabled: true,
         },
       },
       projectVersion: {
@@ -363,29 +392,16 @@ export class ProjectsService {
     return project;
   }
 
-  private async createDefaultVersion(project: Project) {
-    const version = await this.prisma.projectVersion.create({
-      data: {
-        projectId: project.id,
-        name: '默认版本',
-        targetBranch: project.defaultBranch,
-      },
-    });
-
-    return this.fromVersion(project, version);
-  }
-
   private toCreateData(createProjectDto: CreateProjectDto): Prisma.ProjectCreateInput {
     return {
       projectKey: createProjectDto.projectKey.trim(),
       name: createProjectDto.name.trim(),
       description: createProjectDto.description?.trim() || null,
       repoUrl: createProjectDto.repoUrl.trim(),
-      defaultBranch: createProjectDto.defaultBranch?.trim() || 'main',
+      defaultBranch: 'main',
       defaultEnvironment: createProjectDto.defaultEnvironment?.trim() || null,
       validationCommands: this.normalizeValidationCommands(createProjectDto.validationCommands),
       previewConfig: this.toJsonOrNull(createProjectDto.previewConfig),
-      enabled: createProjectDto.enabled ?? true,
     };
   }
 
@@ -394,11 +410,9 @@ export class ProjectsService {
       ...(updateProjectDto.name !== undefined ? { name: updateProjectDto.name.trim() } : {}),
       ...(updateProjectDto.description !== undefined ? { description: updateProjectDto.description?.trim() || null } : {}),
       ...(updateProjectDto.repoUrl !== undefined ? { repoUrl: updateProjectDto.repoUrl.trim() } : {}),
-      ...(updateProjectDto.defaultBranch !== undefined ? { defaultBranch: updateProjectDto.defaultBranch.trim() } : {}),
       ...(updateProjectDto.defaultEnvironment !== undefined ? { defaultEnvironment: updateProjectDto.defaultEnvironment?.trim() || null } : {}),
       ...(updateProjectDto.validationCommands !== undefined ? { validationCommands: this.normalizeValidationCommands(updateProjectDto.validationCommands) } : {}),
       ...(updateProjectDto.previewConfig !== undefined ? { previewConfig: this.toJsonOrNull(updateProjectDto.previewConfig) } : {}),
-      ...(updateProjectDto.enabled !== undefined ? { enabled: updateProjectDto.enabled } : {}),
     };
   }
 
@@ -421,7 +435,6 @@ export class ProjectsService {
       defaultEnvironment: project.defaultEnvironment,
       validationCommands: this.readStringArray(project.validationCommands),
       preview: this.readPreviewConfig(project.previewConfig),
-      enabled: project.enabled,
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
     };

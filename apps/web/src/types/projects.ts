@@ -28,11 +28,9 @@ export type Project = {
   name: string;
   description: string | null;
   repoUrl: string;
-  defaultBranch: string;
   defaultEnvironment: string | null;
   validationCommands: string[];
   preview?: PreviewConfig;
-  enabled: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -42,11 +40,9 @@ export type ProjectPayload = {
   name: string;
   description?: string;
   repoUrl: string;
-  defaultBranch: string;
   defaultEnvironment: string | null;
   validationCommands: string[];
   previewConfig?: PreviewConfig | null;
-  enabled: boolean;
 };
 
 export type ProjectVersion = {

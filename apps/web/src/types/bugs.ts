@@ -72,7 +72,7 @@ export type CreateBugPayload = {
   actualResult: string;
   environment: string;
   projectKey: string;
-  projectVersionId?: string | null;
+  projectVersionId: string;
   repoUrl?: string;
   targetBranch?: string;
   maxRetries: number;

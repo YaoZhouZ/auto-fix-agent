@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -19,13 +19,6 @@ export class ProjectsController {
   list() {
     return this.projectsService.list();
   }
-
-  @Get('enabled')
-  listEnabled() {
-    return this.projectsService.listEnabled();
-  }
-
-
 
   @Get(':projectKey/board')
   getProjectBoard(@Param('projectKey') projectKey: string) {
@@ -89,5 +82,12 @@ export class ProjectsController {
   @Roles(UserRole.ADMIN)
   update(@Param('projectKey') projectKey: string, @Body() updateProjectDto: UpdateProjectDto) {
     return this.projectsService.update(projectKey, updateProjectDto);
+  }
+
+  @Delete(':projectKey')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  remove(@Param('projectKey') projectKey: string) {
+    return this.projectsService.remove(projectKey);
   }
 }

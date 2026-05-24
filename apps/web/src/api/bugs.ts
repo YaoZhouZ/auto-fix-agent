@@ -1,13 +1,23 @@
 import type { AgentRun, Bug, BugFailureReason, BugListScope, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
 import { request } from './http';
 
-export function listBugs(scope: BugListScope = 'ALL', failureReason: BugFailureReason | 'ALL' = 'ALL') {
+export function listBugs(
+  scope: BugListScope = 'ALL',
+  failureReason: BugFailureReason | 'ALL' = 'ALL',
+  filters: { projectKey?: string; versionId?: string } = {},
+) {
   const query = new URLSearchParams();
   if (scope !== 'ALL') {
     query.set('scope', scope);
   }
   if (failureReason !== 'ALL') {
     query.set('failureReason', failureReason);
+  }
+  if (filters.projectKey) {
+    query.set('projectKey', filters.projectKey);
+  }
+  if (filters.versionId) {
+    query.set('versionId', filters.versionId);
   }
   const queryString = query.toString();
   return request<Bug[]>(`/bugs${queryString ? `?${queryString}` : ''}`);

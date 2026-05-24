@@ -4,6 +4,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import { failureReasonOptions, getFailureReasonLabel } from '../failure';
 import { formatDateTime } from '../formatters';
 import type { Bug, BugFailureReason, BugListScope } from '../../../types/bugs';
+import type { Project, ProjectVersion } from '../../../types/projects';
 
 const props = defineProps<{
   bugs: Bug[];
@@ -11,6 +12,10 @@ const props = defineProps<{
   isSubmitting: boolean;
   scope: BugListScope;
   failureReason: BugFailureReason | 'ALL';
+  projects: Project[];
+  projectKey: string;
+  projectVersions: ProjectVersion[];
+  versionId: string;
 }>();
 
 const emit = defineEmits<{
@@ -18,6 +23,7 @@ const emit = defineEmits<{
   navigate: [hash: string];
   scopeChange: [scope: BugListScope];
   failureReasonChange: [reason: BugFailureReason | 'ALL'];
+  versionChange: [versionId: string];
 }>();
 
 const scopeFilters: Array<{ label: string; value: BugListScope }> = [
@@ -26,6 +32,26 @@ const scopeFilters: Array<{ label: string; value: BugListScope }> = [
   { label: '指派给我的', value: 'ASSIGNED_TO_ME' },
   { label: '待我验收', value: 'PENDING_QA_ME' },
 ];
+
+function currentProjectName() {
+  return props.projects.find((project) => project.projectKey === props.projectKey)?.name || props.projectKey;
+}
+
+function currentVersionName() {
+  return props.projectVersions.find((version) => version.id === props.versionId)?.name || '未选择版本';
+}
+
+function createBugPath() {
+  const query = new URLSearchParams();
+  if (props.projectKey) {
+    query.set('projectKey', props.projectKey);
+  }
+  if (props.versionId) {
+    query.set('versionId', props.versionId);
+  }
+  const queryString = query.toString();
+  return `/bugs/new${queryString ? `?${queryString}` : ''}`;
+}
 
 function canDeleteBug(bug: Bug) {
   return bug.status !== 'PROCESSING';
@@ -48,8 +74,26 @@ function confirmDelete(bug: Bug) {
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
     <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-lg:flex-col">
       <div>
-        <h1 class="text-xl text-slate-900 font-semibold">Bug 列表</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl text-slate-900 font-semibold">Bug 列表</h1>
+          <span v-if="projectKey" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ currentProjectName() }}</span>
+        </div>
         <p class="mt-1 text-sm text-slate-500">按个人流转视角快速定位待处理、待验收和历史反馈。</p>
+        <div v-if="projectKey" class="mt-3 flex flex-wrap items-center gap-2">
+          <span class="text-xs text-slate-500">当前版本</span>
+          <select
+            v-if="projectVersions.length > 0"
+            class="min-w-44 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+            :value="versionId"
+            @change="emit('versionChange', ($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="version in projectVersions" :key="version.id" :value="version.id">
+              {{ version.name }} · {{ version.targetBranch }}
+            </option>
+          </select>
+          <span v-else class="rounded-md border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500">该项目暂无版本</span>
+          <span v-if="projectVersions.length > 0" class="text-xs text-slate-400">正在查看 {{ currentVersionName() }}</span>
+        </div>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2 max-lg:justify-start">
         <div class="flex rounded-lg bg-slate-100 p-1">
@@ -76,7 +120,7 @@ function confirmDelete(bug: Bug) {
         <button
           class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
           type="button"
-          @click="emit('navigate', '/bugs/new')"
+          @click="emit('navigate', createBugPath())"
         >
           新建 Bug
         </button>
@@ -89,7 +133,7 @@ function confirmDelete(bug: Bug) {
       <button
         class="mt-4 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
         type="button"
-        @click="emit('navigate', '/bugs/new')"
+        @click="emit('navigate', createBugPath())"
       >
         去提交 Bug
       </button>

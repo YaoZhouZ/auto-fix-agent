@@ -28,10 +28,8 @@ const form = reactive<ProjectPayload & { projectKey: string }>({
   description: '',
   repoUrl: '',
   defaultEnvironment: '',
-  defaultBranch: 'main',
   validationCommands: [],
   previewConfig: null,
-  enabled: true,
 });
 
 const projectKey = computed(() => (typeof route.params.projectKey === 'string' ? route.params.projectKey : ''));
@@ -59,10 +57,8 @@ async function loadProject() {
     form.description = project.description || '';
     form.repoUrl = project.repoUrl;
     form.defaultEnvironment = project.defaultEnvironment || '';
-    form.defaultBranch = project.defaultBranch;
     form.validationCommands = [...project.validationCommands];
     form.previewConfig = project.preview || null;
-    form.enabled = project.enabled;
     validationCommandsText.value = project.validationCommands.join('\n');
     applyPreviewConfig(project.preview || null);
   } catch (error) {
@@ -95,13 +91,11 @@ function buildPayload(): ProjectPayload {
     description: form.description,
     repoUrl: form.repoUrl,
     defaultEnvironment: form.defaultEnvironment,
-    defaultBranch: form.defaultBranch || 'main',
     validationCommands: validationCommandsText.value
       .split('\n')
       .map((command) => command.trim())
       .filter(Boolean),
     previewConfig: buildPreviewConfig(),
-    enabled: form.enabled,
   };
 }
 

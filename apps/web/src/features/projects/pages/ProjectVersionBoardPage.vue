@@ -92,7 +92,7 @@ function personName(user: Bug['reporter']) {
       </div>
       <div class="flex gap-2">
         <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="navigateTo(`/projects/${currentProjectKey()}`)">返回项目</button>
-        <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700" type="button" @click="navigateTo('/bugs/new')">提交 Bug</button>
+        <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700" type="button" @click="navigateTo(`/bugs/new?projectKey=${currentProjectKey()}&versionId=${currentVersionId()}`)">提交 Bug</button>
       </div>
     </div>
 

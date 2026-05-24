@@ -28,7 +28,7 @@ export class BugsController {
 
   @Get()
   findAll(@Query() query: ListBugsQueryDto, @CurrentUser() currentUser: AuthUser) {
-    return this.bugsService.findAll(query.scope, currentUser, query.failureReason);
+    return this.bugsService.findAll(query.scope, currentUser, query.failureReason, { projectKey: query.projectKey, versionId: query.versionId });
   }
 
   @Sse(':id/events')

@@ -323,12 +323,12 @@ pnpm build:web
 
 ## PX-1 交付内容
 
-- 新增 `Project` 数据模型，维护 `projectKey`、项目名称、仓库地址、默认分支、验证命令、预览配置和启用状态。
-- 新增项目管理 API：`GET /api/projects`、`GET /api/projects/enabled`、`GET /api/projects/:projectKey`、`POST /api/projects`、`PATCH /api/projects/:projectKey`。
+- 新增 `Project` 数据模型，维护 `projectKey`、项目名称、仓库地址、验证命令、预览配置和启用状态。
+- 新增项目管理 API：`GET /api/projects`、`GET /api/projects/:projectKey`、`POST /api/projects`、`PATCH /api/projects/:projectKey`、`DELETE /api/projects/:projectKey`。
 - 项目运行时配置统一从数据库读取，不再读取本地项目配置文件。
-- 禁用项目不允许继续提交新 Bug，避免 Agent 使用已下线项目配置。
 - 前端新增 `#/projects`、`#/projects/new`、`#/projects/:projectKey`、`#/projects/:projectKey/edit` 项目管理页面。
-- Bug 表单支持从启用项目中选择项目，并自动带出仓库地址和默认分支，目标分支仍允许手动调整。
+- Bug 表单支持从已创建项目中选择版本，并由版本决定目标分支。
+- 项目详情页支持删除项目；存在修复中 Bug 时禁止删除，删除成功会同步删除项目版本、Bug、AgentRun、工作区和预览产物。
 
 ## PX-2 交付内容
 
@@ -425,10 +425,8 @@ server {
 
 - `projectKey`：项目标识。
 - `repoUrl`：仓库地址，Agent 会基于该地址创建修复工作区。
-- `defaultBranch`：默认目标分支。
 - `validationCommands`：Codex 修复后执行的验证命令列表。
 - `previewConfig`：项目级预览构建配置，只允许维护构建命令、产物目录、AI 构建提示和候选产物目录；资源基础路径由平台自动生成。
-- `enabled`：是否允许继续提交新 Bug。
 
 预览部署根目录和访问基础地址由后端环境变量控制，项目用户不能指定服务器部署位置：
 

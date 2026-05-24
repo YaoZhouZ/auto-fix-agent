@@ -1,425 +1,450 @@
-# AutoFix Agent 产品体验改造计划
+# AutoFix Agent
 
-## 1. 计划定位
+AutoFix Agent 是一个轻量级自动化缺陷修复平台。平台收集测试反馈的 Bug，编排提示词并调度 OpenAI Codex CLI 修改目标仓库代码，后续会接入验证命令和 Pull Request 创建流程。
 
-本计划用于指导 AutoFix Agent 在 MVP 闭环完成后的产品化改造。MVP 已经完成“提交 Bug -> Agent 修复 -> 生成预览链接 -> 测试验收 -> 自动合并”的核心链路；下一阶段重点不再是继续堆 Agent 能力，而是把系统从“单项目自动修复工具”升级为“多项目、多版本、测试可长期使用的缺陷闭环平台”。
+当前代码进入产品体验改造 PX-6：失败转人工与可观测性阶段，已新增结构化失败原因、转人工处理、失败原因筛选和带阶段耗时的 AgentRun 日志。
 
-本计划不替代 `docs/mvp-implementation-plan.md`，而是作为 MVP 之后的产品体验迭代路线。
+## 技术栈
 
-## 2. 核心问题
+- 包管理器：pnpm workspace
+- 后端：NestJS
+- 前端：Vue 3 + Vite + UnoCSS
+- 数据库：Prisma + SQLite
 
-当前系统在 MVP 阶段为了快速跑通链路，Bug 表单直接承载了很多项目配置字段，例如：
-
-- `projectKey`
-- `repoUrl`
-- `targetBranch`
-- 验证命令
-- 预览配置
-
-当只有一个演示项目时，这种方式可以接受；但如果后续多个项目一起使用，会出现以下问题：
-
-1. 所有项目的 Bug 混在一个列表里，不利于查看和维护。
-2. 测试提交 Bug 时需要理解项目标识、仓库、分支等研发配置，使用门槛过高。
-3. 每个项目的配置缺少独立维护入口，后续修改验证命令、预览配置、仓库地址不方便。
-4. 项目版本/迭代概念缺失，无法围绕某个版本查看 Bug、验收进度和发布状态。
-5. 缺少登录和用户身份，无法记录报告人、经办人，也无法提供“我报告的”“指派给我的”“待我验收”等视图。
-6. 当前 Bug 页面和列表更像调试台，还需要进一步面向测试验收场景优化。
-
-## 3. 产品目标
-
-产品化后的核心结构应调整为：
+## 目录结构
 
 ```text
-Project 项目
-  -> ProjectVersion 版本 / 迭代 / 分支
-      -> Bug 缺陷
+.
+├── apps
+│   ├── server       # NestJS API 服务
+│   └── web          # Vue 3 Web 控制台
+├── docs             # 需求与 MVP 实施计划
+├── package.json
+└── pnpm-workspace.yaml
 ```
 
-测试人员提交 Bug 时只需要：
+## 环境要求
+
+- Node.js >= 20.11.0
+- pnpm >= 9.0.0
+
+当前本地验证环境：Node.js 22.13.1，pnpm 10.4.0。
+
+## 快速启动
+
+安装依赖：
+
+```bash
+pnpm install
+```
+
+初始化数据库：
+
+```bash
+cp apps/server/.env.example apps/server/.env
+pnpm --filter @autofix/server prisma:migrate --name init
+```
+
+启动后端：
+
+```bash
+pnpm dev:server
+```
+
+后端启动时会读取 `apps/server/.env`。后端默认监听 `http://localhost:3000`，如需修改监听地址，可设置 `HOST` 和 `PORT` 环境变量。
+
+健康检查地址：
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+启动前端：
+
+```bash
+pnpm dev:web
+```
+
+前端默认监听 `http://localhost:5173`。
+
+首次启动会自动初始化默认管理员：
 
 ```text
-选择项目 -> 选择版本 -> 填写缺陷信息
+用户名：admin
+密码：admin123456
 ```
 
-系统根据当前用户和 `projectVersionId` 自动记录人员关系并解析 Agent 所需上下文：
+可在 `apps/server/.env` 中通过 `DEFAULT_ADMIN_USERNAME`、`DEFAULT_ADMIN_PASSWORD` 和 `AUTH_SESSION_SECRET` 调整。生产或共享环境必须修改默认密码和 session secret。
 
-```text
-bug.reporterId
-bug.assigneeId
-project.repoUrl
-project.validationCommands
-project.previewConfig
-projectVersion.targetBranch
+启动本地静态预览服务：
+
+```bash
+pnpm preview:server
 ```
 
-## 4. 角色视角
+一键创建演示仓库：
 
-### 测试人员
+```bash
+pnpm demo:repo
+```
 
-测试人员关心：
+完整演示流程见 `docs/demo-guide.md`，常见失败排查见 `docs/troubleshooting.md`，Prompt 模板说明见 `docs/prompt-template.md`。
 
-- 这是哪个项目的问题。
-- 属于哪个版本/迭代。
-- Bug 当前是否已修复。
-- 这个 Bug 是否由我报告、是否需要我验收。
-- 是否有可点击的验收链接。
-- 验收通过/不通过后系统是否继续闭环。
+同时启动前后端：
+
+```bash
+pnpm dev
+```
+
+## 构建
 
-测试人员不应该直接关心：
-
-- Git 仓库地址。
-- 目标分支名。
-- Codex CLI 参数。
-- 构建命令和预览部署目录。
-
-### 研发人员
-
-研发人员关心：
-
-- 哪些 Bug 指派给我。
-- 哪些 Bug 是 AI 无法处理、需要人工介入。
-- 当前 Bug 所属项目、版本和目标分支。
-- Agent 做了哪些修复、验证和合并动作。
-
-### 项目维护者 / 管理员
-
-管理员关心：
-
-- 项目仓库配置。
-- 默认分支和版本分支。
-- 验证命令。
-- 静态预览配置。
-- 是否启用 AI 自动修复。
-
-### Agent 编排层
-
-Agent 关心：
-
-- `repoUrl`
-- `targetBranch`
-- `validationCommands`
-- `previewConfig`
-- Bug 描述和 QA 反馈
-
-这些应由平台根据项目和版本自动组装，不应由测试手填。
-
-## 5. 推荐数据模型
-
-### User
-
-用于表示系统中的测试、研发和管理员。
-
-建议字段：
-
-- `id`
-- `username`
-- `displayName`
-- `passwordHash`
-- `role`：`ADMIN`、`TESTER`、`DEVELOPER`
-- `enabled`
-- `createdAt`
-- `updatedAt`
-
-MVP 后产品化阶段先做轻量登录，不做复杂组织架构、SSO、LDAP、多租户和完整 RBAC。
-
-### Project
-
-用于独立维护一个代码项目。
-
-建议字段：
-
-- `id`
-- `key`：唯一项目标识，例如 `web-console`
-- `name`：项目名称，例如 `管理后台`
-- `description`
-- `repoUrl`
-- `defaultBranch`
-- `validationCommands`
-- `previewConfig`
-- `enabled`
-- `createdAt`
-- `updatedAt`
-
-### ProjectVersion
-
-用于表示项目下的一个测试版本、迭代或发布分支。
-
-建议字段：
-
-- `id`
-- `projectId`
-- `name`：例如 `v1.0.0`、`2026-05 迭代`
-- `targetBranch`：例如 `main`、`release/1.0.0`
-- `status`：`PLANNING`、`TESTING`、`RELEASED`、`ARCHIVED`
-- `description`
-- `createdAt`
-- `updatedAt`
-
-### Bug
-
-Bug 不再直接维护项目配置，而是归属于某个版本，并记录报告人和经办人。
-
-建议调整：
-
-- 新增 `projectVersionId`
-- 新增 `reporterId`，创建 Bug 时默认为当前登录用户
-- 新增 `assigneeId`，表示当前经办人，可为空或指派给研发
-- 通过 `projectVersion.project` 获取项目配置
-- 保留当前交付字段：`branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaStatus`、`qaFeedback`
-- 当前 `projectKey`、`repoUrl`、`targetBranch` 可以在迁移阶段保留为兼容字段，后续再逐步下线
-
-## 6. 迭代 Phase 规划
-
-## Phase PX-0：轻量用户体系与登录
-
-**当前进度：已完成。**
-
-完成时间：2026-05-23。
-
-完成说明：已新增 `User` 和 `UserRole` 数据模型，支持默认管理员初始化、PBKDF2 密码哈希、HMAC Bearer token 登录态、`/api/auth/login`、`/api/auth/logout`、`/api/auth/me`、管理员用户列表与创建接口。Bug 工作台接口已接入登录保护，SSE 订阅支持 token 鉴权。前端已引入 Vue Router，新增 `#/login` 登录路由、本地 token 保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
-
-### 目标
-
-引入最小可用的用户体系，让系统能够识别当前操作者，为后续报告人、经办人、项目成员和个人视图打基础。
-
-### 任务
-
-1. 新增 `User` 数据模型。
-2. 支持用户名/密码登录，MVP 后产品化阶段暂不接 SSO。
-3. 支持 `ADMIN`、`TESTER`、`DEVELOPER` 三种基础角色。
-4. 后端提供登录、退出、当前用户信息接口。
-5. 前端保存登录状态，并在请求中携带认证信息。
-6. 增加基础路由保护，未登录用户不能进入 Bug 工作台。
-7. 初始化一个默认管理员账号，便于首次部署配置项目和用户。
-
-### 暂不做
-
-- 组织架构。
-- 部门管理。
-- SSO / LDAP / OAuth。
-- 多租户。
-- 复杂 RBAC 权限矩阵。
-
-### 验收标准
-
-- 用户可以登录和退出。
-- 后端接口能获取当前用户。
-- 前端能显示当前登录用户。
-- 未登录访问主页面会跳转登录页。
-- 默认管理员可以创建后续用户。
-
-## Phase PX-0.5：Bug 报告人与经办人
-
-**当前进度：已完成。**
-
-完成时间：2026-05-23。
-
-完成说明：已为 Bug 增加 `reporterId` 和 `assigneeId`，创建 Bug 时自动记录当前登录用户为报告人；后端列表接口支持 `ALL`、`REPORTED_BY_ME`、`ASSIGNED_TO_ME`、`PENDING_QA_ME` 视图筛选，并新增管理员修改经办人接口。前端 Bug 列表已增加个人视图筛选和人员摘要，详情页展示报告人/经办人，管理员可在详情页直接指派或清空经办人。
-
-### 目标
-
-让 Bug 具备基础人员流转能力，支持报告人、经办人和个人工作视图。
-
-### 任务
-
-1. Bug 新增 `reporterId` 和 `assigneeId`。
-2. 创建 Bug 时自动将 `reporterId` 设置为当前登录用户。
-3. Bug 详情展示报告人和经办人。
-4. 支持管理员或有权限用户修改经办人。
-5. Agent 自动处理中的 Bug 可以显示经办人为 `AutoFix Agent` 或为空。
-6. AI 无法解决或需要人工介入时，可以指派给研发。
-7. Bug 列表增加快捷筛选：我报告的、指派给我的、待我验收。
-
-### 验收标准
-
-- 每个 Bug 都能看到报告人。
-- Bug 可以被指派给具体研发。
-- 测试可以筛选“我报告的”和“待我验收”。
-- 研发可以筛选“指派给我的”。
-- AI 失败转人工时可以明确找到经办人。
-
-## Phase PX-1：项目管理模型
-
-**当前进度：已完成。**
-
-完成时间：2026-05-23。
-
-完成说明：已新增 `Project` 数据模型和迁移，后端提供项目列表、详情、创建、编辑 API，并已重构为仅从数据库解析项目运行时配置。项目支持维护仓库地址、默认分支、验证命令、预览配置和启用状态，禁用项目会阻止新 Bug 提交。前端新增项目管理列表、详情、创建/编辑页面，Bug 表单可从启用项目列表选择项目并自动带出仓库与默认分支。
-
-### 目标
-
-新增项目管理能力，把项目配置从 Bug 表单中独立出来。
-
-### 任务
-
-1. 新增 `Project` 数据模型。
-2. 支持项目创建、编辑、详情和列表 API。
-3. 将项目配置字段统一维护在数据库中，移除本地配置文件兜底逻辑。
-4. 支持维护 `repoUrl`、`defaultBranch`、`validationCommands`、`previewConfig`、`enabled`。
-5. 前端新增项目管理页面。
-6. Bug 创建时可以从项目列表中选择项目，但暂时仍允许填写分支。
-
-### 验收标准
-
-- 可以在页面中创建和维护项目。
-- 项目配置可以被 Agent 运行时读取。
-- 禁用项目不能继续提交新 Bug。
-- 项目配置只能从数据库读取，页面创建/编辑后的配置可以被 Agent 运行时读取。
-
-## Phase PX-2：项目版本管理
-
-**当前进度：已完成。**
-
-完成时间：2026-05-23。
-
-完成说明：已新增 `ProjectVersion` 数据模型和 `ProjectVersionStatus`，Bug 支持绑定 `projectVersionId`。后端新增项目版本列表、活动版本列表、创建版本、归档/启用版本 API，并在 Bug 创建时通过 `projectVersionId` 自动解析项目仓库、版本目标分支、验证命令和预览配置；归档版本会阻止继续提交新 Bug。前端项目详情页新增版本维护区，Bug 表单新增项目版本选择并自动带出目标分支。
-
-### 目标
-
-新增项目版本/迭代概念，让 Bug 归属于具体版本。
-
-### 任务
-
-1. 新增 `ProjectVersion` 数据模型。
-2. 每个版本归属于一个 `Project`。
-3. 版本维护 `name`、`targetBranch`、`status`、`description`。
-4. 新建 Bug 时选择项目版本。
-5. 后端通过 `projectVersionId` 自动解析 `repoUrl`、`targetBranch`、验证命令和预览配置。
-6. 支持版本归档，归档版本不允许继续提交新 Bug。
-
-### 验收标准
-
-- 一个项目可以维护多个版本。
-- Bug 可以归属于某个版本。
-- Agent 修复时使用版本绑定的 `targetBranch`。
-- 测试提交 Bug 不再需要手填 `projectKey`、`repoUrl`、`targetBranch`。
-
-## Phase PX-3：项目 / 版本维度 Bug 看板
-
-**当前进度：已完成。**
-
-完成时间：2026-05-24。
-
-完成说明：已新增项目看板和版本 Bug 看板查询能力，项目详情页展示项目级统计、版本列表和每个版本的 Bug 统计；版本看板页支持按状态筛选 Bug，包括待修复、修复中、待验收、验收不通过、已完成和需人工介入。左侧导航新增项目看板列表和“我的待验收”快捷入口，测试和项目负责人可以按项目/版本快速定位当前处理进度。
-
-### 目标
-
-解决多项目 Bug 混在一起的问题，提供清晰的项目和版本视图。
-
-### 任务
-
-1. 左侧导航增加项目列表。
-2. 项目详情页展示版本列表。
-3. 版本详情页展示该版本下的 Bug 列表。
-4. 增加状态筛选：待修复、修复中、待验收、验收不通过、已完成、需人工介入。
-5. 增加项目级和版本级统计，例如：总 Bug 数、待验收数、失败数、已解决数。
-6. 增加“我的待验收”或“待测试验收”快捷视图。
-
-### 验收标准
-
-- 不同项目的 Bug 不再混在一个列表中。
-- 可以按项目和版本查看 Bug。
-- 测试可以快速找到当前需要验收的 Bug。
-- 项目负责人可以看到版本整体修复进度。
-
-## Phase PX-4：Bug 提交体验重构
-
-**当前进度：已完成。**
-
-完成时间：2026-05-24。
-
-完成说明：已将 Bug 表单重构为“选择项目与版本 -> 填写缺陷内容”的测试反馈流程，普通测试人员不再需要填写 `repoUrl`、`projectKey`、`targetBranch` 等 Git 配置；复现步骤提供结构化模板，项目支持维护默认环境说明并在提交 Bug 时自动带出。管理员可展开高级配置，临时覆盖仓库、目标分支和最大重试次数。
-
-### 目标
-
-降低测试提交 Bug 的门槛，让表单更符合测试工作习惯。
-
-### 任务
-
-1. 新建 Bug 表单改为“选择项目 -> 选择版本 -> 填写缺陷”。
-2. 隐藏 `repoUrl`、`projectKey`、`targetBranch` 等研发字段。
-3. 增加复现步骤模板：操作路径、输入数据、实际结果、期望结果、环境信息。
-4. 支持按项目自动带出默认环境说明。
-5. 保留管理员高级模式，用于临时覆盖分支或仓库配置。
-
-### 验收标准
-
-- 测试人员无需理解 Git 配置即可提交 Bug。
-- 表单内容更标准，Agent Prompt 上下文更稳定。
-- 管理员仍能处理特殊项目或临时分支。
-
-## Phase PX-5：测试验收体验优化
-
-**当前进度：已完成。**
-
-完成时间：2026-05-24。
-
-完成说明：已将验收链接升级为“打开验收页面”主按钮，验收通过前增加自动合并确认；验收不通过支持反馈模板，并在后端生成“下一轮修复重点”摘要，下一轮 Agent Prompt 会携带该摘要。Bug 详情页新增阶段进度展示，覆盖准备工作区、Codex 修复、验证、预览部署、等待验收和自动合并；Agent 执行记录默认展示关键阶段摘要，完整日志仍可通过弹窗查看。
-
-### 目标
-
-强化测试验收主路径，让测试人员更容易完成闭环。
-
-### 任务
-
-1. 将 `previewUrl` 从普通链接升级为主按钮：“打开验收页面”。
-2. 验收通过前增加确认提示，明确会自动合并到目标分支。
-3. 验收不通过增加反馈模板，例如：仍未修复、出现新问题、样式异常、复现步骤补充。
-4. 验收不通过后生成“下一轮修复重点”摘要。
-5. Agent 日志默认折叠，只展示关键阶段摘要。
-6. 增加阶段进度展示：准备工作区、Codex 修复、验证、预览部署、等待验收、自动合并。
-
-### 验收标准
-
-- 测试可以按“打开链接 -> 验收通过/不通过”完成主流程。
-- 验收通过的自动合并动作有明确提示。
-- 验收失败反馈更结构化，下一轮 Agent 修复上下文更清楚。
-
-## Phase PX-6：失败转人工与可观测性
-
-**当前进度：已完成。**
-
-完成时间：2026-05-24。
-
-完成说明：已新增结构化失败原因 `BugFailureReason` 和失败详情字段，Agent 失败会自动识别 Codex 超时、合并冲突、构建/验证失败、权限不足、预览失败等原因并落库；Bug 详情页展示人话解释，并支持“转人工处理”操作补充失败原因和说明。Bug 列表支持按失败原因筛选。AgentRun 日志新增阶段标签和从任务开始计算的耗时，关键摘要默认展示，完整日志仍可弹窗查看。
-
-### 目标
-
-让失败状态更易理解、更易流转，避免系统卡在 AI 无法处理的状态。
-
-### 任务
-
-1. 增加“转人工处理”状态或操作。
-2. 失败时展示人话解释，例如：权限不足、合并冲突无法自动修复、预览构建失败、Codex 超时。
-3. AgentRun 日志增加阶段标签和耗时。
-4. 支持按失败原因筛选 Bug。
-5. 增加失败重试次数展示。
-
-### 验收标准
-
-- 测试和研发可以明确知道失败原因。
-- AI 无法处理的问题可以顺畅转人工。
-- 系统不会让用户只看到一大段终端日志而不知道下一步做什么。
-
-## 7. 推荐执行顺序
-
-| 顺序 | Phase | 是否建议优先 | 说明 |
-| --- | --- | --- | --- |
-| 1 | PX-0 | 是 | 轻量用户体系与登录 |
-| 2 | PX-0.5 | 是 | Bug 报告人与经办人 |
-| 3 | PX-1 | 是 | 项目配置独立维护 |
-| 4 | PX-2 | 是 | 引入版本/迭代，Bug 归属版本 |
-| 5 | PX-3 | 是 | 多项目、多版本 Bug 看板 |
-| 6 | PX-4 | 是 | 重构 Bug 提交体验 |
-| 7 | PX-5 | 是 | 优化测试验收主路径 |
-| 8 | PX-6 | 否 | 增强失败转人工和可观测性 |
-
-## 8. 设计原则
-
-1. 先建立轻量用户体系，再做项目、版本和看板，避免后续报告人/经办人返工。
-2. Bug 表单面向测试，不暴露不必要的 Git 和部署配置。
-3. 项目配置面向管理员，由项目模块独立维护。
-4. 版本承载测试分支和发布节奏，Bug 归属于版本。
-5. Agent 所需上下文由平台自动组装，而不是让测试手填。
-6. 先保证多项目信息架构清晰，再继续做页面美化。
-7. 所有自动合并、删除分支、清理工作区等高风险动作都要有明确提示和日志。
+构建全部应用：
+
+```bash
+pnpm build
+```
+
+单独构建后端：
+
+```bash
+pnpm build:server
+```
+
+单独构建前端：
+
+```bash
+pnpm build:web
+```
+
+## Phase 0 交付内容
+
+- 根目录 pnpm monorepo 配置。
+- `apps/server` NestJS 最小服务。
+- `apps/web` Vue 3 + Vite 最小页面。
+- 根目录 `.gitignore`。
+- 基础启动和构建说明。
+
+## Phase 1 交付内容
+
+- 接入 Prisma 和 SQLite。
+- 定义 `Bug`、`AgentRun`、`BugStatus`、`AgentRunStatus` 数据模型。
+- 增加初始数据库迁移。
+- 增加全局 `PrismaService` 注入能力。
+- 健康检查接口验证数据库连通性。
+- 增加统一 API 异常返回格式。
+
+## Phase 2 交付内容
+
+- 实现 `POST /api/bugs` 创建 Bug。
+- 实现 `GET /api/bugs` 查询 Bug 列表。
+- 实现 `GET /api/bugs/:id` 查询 Bug 详情和历史运行记录。
+- 实现 `PATCH /api/bugs/:id` 更新 Bug 基础信息。
+- 实现 `POST /api/bugs/:id/resolve` 标记 Bug 为 `RESOLVED`。
+- 增加 DTO 校验和非法字段拦截。
+- 限制 `RESOLVED`、`PROCESSING`、`CANCELED` 等状态下的非法更新。
+
+## Phase 3 交付内容
+
+- 实现 B 端风格前端工作台布局。
+- 接入 UnoCSS，页面样式改为原子类方式编写。
+- 按 `api/`、`types/`、`features/bugs/` 重组前端目录。
+- 通过 `composables/useBugWorkspace` 承载页面逻辑，页面组件专注模板展示。
+- 实现 Bug 列表页，展示状态、项目、分支和创建时间。
+- 实现 Bug 创建页，提交完整缺陷字段。
+- 实现 Bug 详情页，展示复现步骤、期望/实际结果、仓库、环境和 PR 链接。
+- 接入后端 Bug API，并支持详情页标记解决。
+- 使用 hash 路由保证页面刷新后仍能回到当前视图。
+
+## Phase 4 交付内容
+
+- 实现 `POST /api/bugs/:id/start-agent` 手动触发 Mock Agent。
+- 实现 `GET /api/bugs/:id/runs` 查询 AgentRun 历史记录。
+- 后端异步执行 Mock Runner，不阻塞 HTTP 请求。
+- Bug 状态从 `PENDING` 或 `FAILED` 进入 `PROCESSING`。
+- Mock 成功后更新为 `PR_READY` 并进入 `PENDING_QA`，该状态在 UI 层展示为等待验收。
+- Mock 失败后更新为 `FAILED`，并保存错误信息。
+- 前端详情页支持启动成功/失败 Mock Agent，并轮询展示执行日志。
+
+## Phase 5 交付内容
+
+- 实现 `GET /api/bugs/:id/events` SSE 事件接口。
+- 增加 `AgentEventsService`，在 Mock Agent 创建、日志追加、状态完成时广播事件。
+- 前端详情页使用 `EventSource` 订阅执行事件。
+- 移除 Phase 4 轮询刷新，任务完成后自动关闭 SSE 连接。
+- 详情页继续通过历史 `AgentRun.logs` 支持刷新后查看日志。
+
+## Phase 6 交付内容
+
+- 增加早期项目配置服务，支持按 `projectKey` 读取仓库、默认分支和验证命令。
+- 当前版本已改为从数据库维护项目配置，不再读取本地配置文件。
+- Agent 启动时创建 `/tmp/autofix/{bugId}/{runId}/repo` 隔离工作区。
+- 执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`。
+- 将实际仓库工作区路径保存到 `AgentRun.workspacePath`。
+- clone 或 checkout 失败时更新 `AgentRun` 和 `Bug` 为 `FAILED`。
+- Phase 6 阶段仍使用 Mock Runner，不调用真实 Codex CLI。
+
+## Phase 7 交付内容
+
+- 增加 `PromptBuilderService`，按 Bug 信息、项目配置和约束组装 Codex Prompt。
+- 增加 `CodexExecRunnerService`，通过 `child_process.spawn` 调用 `codex exec`。
+- 支持 `codex exec --cd {workspace} --full-auto --json --output-last-message {file} -`。
+- 捕获 stdout JSONL、stderr、退出码和超时。
+- 将 Codex 输出持续写入 `AgentRun.logs` 并通过 SSE 推送。
+- 将 `--output-last-message` 内容保存到 `Bug.agentSummary`。
+- 前端详情页增加“真实 Codex 执行”入口。
+- Mock Runner 保留为可演示兜底。
+
+## Phase 8 交付内容
+
+- Codex 执行后使用 `git status --short` 判断是否产生代码变更。
+- 未产生代码变更时标记本轮失败，并触发下一轮重试。
+- 从项目配置读取 `validationCommands` 并在工作区执行验证命令。
+- 验证失败时收集 stdout/stderr 到 `AgentRun.logs`。
+- 每轮失败后执行 `git reset --hard` 和 `git clean -fd` 回滚工作区。
+- 下一轮 Prompt 会附加上一轮失败信息。
+- 达到 `maxRetries` 后将 `Bug` 和 `AgentRun` 标记为 `FAILED`。
+
+## Phase 9 交付内容
+
+- 使用 `git status --porcelain` 收集所有变更，包含未追踪新文件。
+- 没有代码变更时拒绝提交并标记失败。
+- 执行 `git add --all` 和 `git commit` 生成修复提交。
+- 执行 `git push -u origin {fixBranch}` 推送修复分支。
+- GitHub/GitLab 远程地址生成 PR 创建链接。
+- 非 GitHub/GitLab 远程地址写入 `branch:{fixBranch}` 作为可追踪分支标识。
+- 成功后将真实 PR/分支链接写入 `Bug.prUrl`，不再写 mock PR 链接。
+
+## Phase 10 交付内容
+
+- 扩展 `Bug` 数据模型，增加 `branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaStatus`、`qaFeedback`。
+- 新增 `QaStatus` 枚举，支持 `NOT_READY`、`PENDING_QA`、`ACCEPTED`、`REJECTED`。
+- Agent 修复成功后写入交付字段并进入 `PENDING_QA`，不再把 PR 链接等同于最终解决。
+- 后端新增 `POST /api/bugs/:id/qa/accept` 和 `POST /api/bugs/:id/qa/reject`。
+- 验收通过只允许从 `PENDING_QA` 进入 `RESOLVED/ACCEPTED`，验收不通过后保存反馈并回到可重试的 `FAILED/REJECTED`。
+- 前端详情页新增“交付信息”和“测试验收”区域，展示 QA 状态、Review 链接、验收链接和反馈。
+
+## Phase 10.1 交付内容
+
+- 抽取 `BugForm` 组件，创建页和编辑页复用同一套字段模板。
+- 新增编辑页，接入 `PATCH /api/bugs/:id`，支持待处理、失败或验收不通过状态修改 Bug 基础信息。
+- 后端新增 `POST /api/bugs/:id/cancel` 和 `DELETE /api/bugs/:id`，禁止删除 `PROCESSING`，删除时会级联删除运行记录并清理 `/tmp/autofix/{bugId}` 本地工作区。
+- 前端详情页默认只展示主按钮“开始自动修复”，默认调用真实 `CODEX` Runner。
+- 增加 `VITE_ENABLE_MOCK_AGENT=true` 调试开关，开启后才展示 Mock 成功/失败入口。
+- 列表页仅保留缺陷标题、状态、验收状态和创建时间，项目/分支信息留待后续项目管理关联后展示。
+- 详情页操作区改为固定宽度操作面板，长链接和日志使用截断或滚动，避免按钮和长文本撑开布局。
+- 列表操作栏改为 SVG 图标按钮，避免文字按钮导致列宽不足和换行。
+- 新建 Bug 入口仅保留在 Bug 列表页顶部，避免 Header、侧边栏和列表重复出现入口。
+- 顶部 Header 固定在页面顶部；Bug 列表点击整行进入详情，仅保留删除图标操作。
+- Bug 列表删除后本地移除当前行，不重新拉取列表，避免滚动位置回到顶部。
+- 成功/错误提示改为窗口顶部居中的 Toast 队列，2 秒自动消失，最多同时展示 3 条。
+- 详情页右侧栏和 Agent 日志增加宽度约束，避免长日志撑出窗口导致横向滚动。
+- 新增全局 `BaseModal` 弹窗组件，Agent 执行记录点击后在弹窗中查看完整日志。
+- 后续 Phase 12/13 引入预览部署后，`DELETE /api/bugs/:id` 必须同步清理该 Bug 产生的部署目录和访问记录。
+
+## Phase 11 交付内容
+
+- 前端详情页在“交付信息”中展示 Agent 生成的 `previewUrl`，无链接时提示等待 Agent 生成验收链接。
+- 验收链接只能由 Agent 预览部署流程生成，不再支持人工填写或更新。
+- QA 验收不通过反馈会保存到 `qaFeedback`，再次触发 Agent 时会追加进 Prompt 的“上一轮测试反馈”。
+- 验收通过后 Bug 进入 `RESOLVED/ACCEPTED`，验收不通过后进入可重试的 `FAILED/REJECTED`。
+
+## Phase 12 交付内容
+
+- 扩展项目配置 `preview`，支持静态预览部署模式。
+- 新增 `PreviewDeploymentService`，支持构建命令变量替换、静态产物校验、复制到独立预览目录并生成 `previewUrl`。
+- Codex 修复验证和分支交付成功后，会自动尝试静态预览部署；部署失败时不阻塞交付，但不会生成验收链接。
+- 删除 Bug 时会根据项目预览配置清理对应静态预览目录，并继续清理 `/tmp/autofix/{bugId}` 工作区。
+- 静态预览部署位置由后端环境变量控制，默认部署到 `/tmp/autofix-previews/previews`。
+
+## Phase 13 交付内容
+
+- 扩展 `PreviewConfig`，新增 `AI_STATIC` 预览 provider 与 `buildCommandHint`、`artifactCandidates`、`allowModifyBuildConfig` 配置；资源基础路径由平台自动生成。
+- 新增 `PreviewAdapterService`，通过独立 Prompt 调用 Codex CLI 只做预览适配，并要求输出 `.autofix-preview-manifest.json`。
+- `PreviewDeploymentService` 支持解析 AI manifest，校验 `artifactDir` 位于 workspace 内且包含 `index.html`，再复制到后端受控预览目录。
+- 新一轮 Agent 启动会清空旧 `previewUrl`，避免测试误点上一轮验收链接。
+- 删除 Bug 时 `STATIC_NGINX` 与 `AI_STATIC` 都会根据 `previewUrl` 清理对应预览目录。
+- AI 静态预览同样使用后端受控预览目录，项目只维护构建提示和产物候选目录。
+
+## Phase 14 交付内容
+
+- 新增 `pnpm preview:server`，默认从 `/tmp/autofix-previews` 提供本地静态预览访问。
+- 本地预览服务支持 `/previews/{previewId}/` 目录访问和 SPA fallback，便于模拟 Nginx 静态预览。
+- 预览响应默认 `no-store`，减少重复验收时浏览器缓存干扰。
+- README 增加本地预览联调步骤、Nginx 示例和常见访问失败排查。
+- 已用真实生成的 `previewUrl` 验证本地静态访问链路。
+
+## Phase 14.1 交付内容
+
+- 新增 `MergeDeliveryService`，在 QA 验收通过时执行最终 Git 交付。
+- `POST /api/bugs/:id/qa/accept` 会先合并 `branchName` 到 `targetBranch`，再更新为 `RESOLVED/ACCEPTED`。
+- 合并前执行 `git fetch origin`、切换目标分支并 `git pull --ff-only origin {targetBranch}`。
+- 合并成功后 push 目标分支，并尝试删除远端修复分支；删除失败会写入 AgentRun 日志但不回滚已合并结果。
+- 成功闭环后尽力清理 `/tmp/autofix/{bugId}` 工作区；清理失败只记录日志，不阻断验收通过。
+- 合并冲突、pull 失败或 push 失败时，不标记 `RESOLVED/ACCEPTED`，前端会展示失败原因供人工介入。
+
+## Phase 14.2 交付内容
+
+- 新增 `MergeConflictFixService`，专门处理最终交付阶段的 Git 合并冲突。
+- 当 `git merge` 产生冲突时，系统自动收集冲突文件、`git status --short`、combined diff 和冲突文件内容。
+- 调用 Codex CLI 只处理冲突文件，不允许 push、提交、删分支或顺手重构无关代码。
+- AI 修复后由平台执行 `git add`、验证命令和 merge commit，然后继续 push 目标分支。
+- 冲突修复最多重试 `MERGE_CONFLICT_FIX_MAX_ATTEMPTS` 次，默认 2 次；超过后转人工介入。
+- 二进制文件、锁文件和所有 `.env*` 敏感文件冲突会拒绝 AI 自动修复。
+- AI 修复后会校验非冲突文件快照，若冲突范围外文件被修改则终止自动修复并转人工。
+
+## Phase 15 交付内容
+
+- 扩展 `apps/server/.env.example`，补充服务端口、Codex 超时、冲突修复次数和预览服务配置。
+- 新增 `pnpm demo:repo`，可创建稳定的本地静态站点演示仓库并输出 Bug 创建 payload。
+- 新增 `docs/demo-guide.md`，覆盖提交 Bug、自动修复、预览验收、验收通过自动合并和冲突修复演示。
+- 新增 `docs/troubleshooting.md`，整理 Codex、Git、预览、合并、工作区清理等常见失败原因。
+- 新增 `docs/prompt-template.md`，说明默认修复 Prompt、预览适配 Prompt 和冲突修复 Prompt 的边界。
+- 新增基础日志脱敏，AgentRun 日志和命令错误会隐藏常见 token、secret、password、Bearer token 和 URL basic auth。
+
+## PX-0 交付内容
+
+- 新增 `User` 数据模型和 `UserRole`，支持 `ADMIN`、`TESTER`、`DEVELOPER`。
+- 新增用户名/密码登录，使用 PBKDF2 保存密码哈希，不在数据库保存明文密码。
+- 新增 HMAC Bearer token 鉴权，提供 `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`。
+- 新增默认管理员初始化，首次启动无用户时创建 `admin / admin123456`。
+- 新增管理员用户 API：`GET /api/users`、`POST /api/users`，用于后续创建用户。
+- Bug 工作台接口已要求登录访问，SSE 事件订阅支持通过 token 鉴权。
+- 前端新增 Vue Router 路由表，提供 `#/login`、`#/bugs`、`#/bugs/new`、`#/bugs/:id`、`#/bugs/:id/edit`。
+- 前端新增登录页、本地登录态保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
+
+## PX-0.5 交付内容
+
+- Bug 数据模型新增 `reporterId`、`assigneeId`，并关联到 `User` 的报告与经办关系。
+- 创建 Bug 时自动记录当前登录用户为报告人，历史数据兼容为空。
+- `GET /api/bugs` 支持 `scope=REPORTED_BY_ME|ASSIGNED_TO_ME|PENDING_QA_ME` 个人视图筛选。
+- 新增 `PATCH /api/bugs/:id/assignee`，管理员可指派或清空经办人。
+- 前端列表增加“全部 / 我报告的 / 指派给我的 / 待我验收”筛选，并展示报告人、经办人摘要。
+- 前端详情页展示报告人和经办人，管理员可直接修改经办人。
+
+## PX-1 交付内容
+
+- 新增 `Project` 数据模型，维护 `projectKey`、项目名称、仓库地址、验证命令、预览配置和启用状态。
+- 新增项目管理 API：`GET /api/projects`、`GET /api/projects/:projectKey`、`POST /api/projects`、`PATCH /api/projects/:projectKey`、`DELETE /api/projects/:projectKey`。
+- 项目运行时配置统一从数据库读取，不再读取本地项目配置文件。
+- 前端新增 `#/projects`、`#/projects/new`、`#/projects/:projectKey`、`#/projects/:projectKey/edit` 项目管理页面。
+- Bug 表单支持从已创建项目中选择版本，并由版本决定目标分支。
+- 项目详情页支持删除项目；存在修复中 Bug 时禁止删除，删除成功会同步删除项目版本、Bug、AgentRun、工作区和预览产物。
+- 项目卡片点击进入 `#/bugs?projectKey=...`，Bug 列表会显示当前项目与当前版本，并通过版本下拉切换不同版本下的 Bug。
+- 从项目/版本上下文提交新 Bug 时会自动带入所属项目和项目版本，避免测试人员重复选择。
+
+## PX-2 交付内容
+
+- 新增 `ProjectVersion` 数据模型和 `ProjectVersionStatus`，版本归属于具体项目。
+- Bug 新增 `projectVersionId`，新建 Bug 可绑定项目版本。
+- 新增项目版本 API：`GET /api/projects/:projectKey/versions`、`GET /api/projects/:projectKey/versions/active`、`POST /api/projects/:projectKey/versions`、`PATCH /api/projects/:projectKey/versions/:versionId`。
+- Bug 创建时通过 `projectVersionId` 自动解析项目仓库、版本目标分支、验证命令和预览配置。
+- 已归档版本不允许继续提交新 Bug，避免测试继续进入关闭迭代。
+- 前端项目详情页支持维护版本，Bug 表单支持选择项目版本并自动带出目标分支。
+
+## PX-3 交付内容
+
+- 新增项目看板接口 `GET /api/projects/:projectKey/board`，返回项目级 Bug 统计和版本统计。
+- 新增版本 Bug 看板接口 `GET /api/projects/:projectKey/versions/:versionId/bugs`，支持按状态筛选。
+- 项目详情页展示总 Bug、待修复、修复中、待验收、失败和已完成等统计指标。
+- 项目版本列表展示每个版本的 Bug 统计，并可进入版本维度 Bug 看板。
+- 新增版本看板页，支持待修复、修复中、待验收、验收不通过、需人工介入、已完成筛选。
+- 左侧导航新增项目看板列表和“我的待验收”快捷入口，降低多项目场景下的定位成本。
+
+## PX-4 交付内容
+
+- Bug 表单重构为“选择项目与版本 -> 填写缺陷内容”的测试反馈流程。
+- 普通测试人员不再需要填写 `repoUrl`、`projectKey`、`targetBranch` 等研发配置字段。
+- 复现步骤新增结构化模板，覆盖操作路径、输入数据、实际结果、期望结果和环境信息。
+- Project 新增默认环境说明，选择项目后会自动带出环境信息。
+- 管理员保留高级配置入口，可临时覆盖仓库、目标分支和最大重试次数。
+
+## PX-5 交付内容
+
+- `previewUrl` 在详情页升级为“打开验收页面”主按钮，降低测试验收入口成本。
+- 验收通过前增加确认提示，明确会自动合并修复分支到目标分支。
+- 验收不通过新增反馈模板：仍未修复、出现新问题、样式异常、复现步骤补充。
+- 验收不通过后后端生成“下一轮修复重点”摘要，并在下一轮 Agent Prompt 中携带。
+- Bug 详情页新增阶段进度展示：准备工作区、Codex 修复、验证、预览部署、等待验收、自动合并。
+- Agent 执行记录默认展示关键阶段摘要，完整日志仍通过弹窗查看。
+
+## PX-6 交付内容
+
+- 新增 `BugFailureReason` 和失败详情字段，支持结构化记录失败原因。
+- Agent 失败会自动识别 Codex 超时、合并冲突、构建/验证失败、权限不足、预览失败和未知原因。
+- Bug 详情页新增失败诊断区，展示失败原因的人话解释、失败详情和转人工处理入口。
+- 新增 `POST /api/bugs/:id/manual-handoff`，可将失败 Bug 标记为转人工处理并补充说明。
+- Bug 列表支持按失败原因筛选，并在列表中展示失败原因标签。
+- AgentRun 日志新增阶段标签和耗时，例如准备工作区、Codex 修复、验证、预览部署、自动合并。
+
+## 静态预览联调
+
+Phase 14 本地可以用内置静态服务模拟 Nginx 预览访问。Agent 生成的预览产物默认发布到 `/tmp/autofix-previews/previews/{previewId}`，对应访问地址为 `http://localhost:8080/previews/{previewId}/`。
+
+启动本地预览服务：
+
+```bash
+pnpm preview:server
+```
+
+可选环境变量：
+
+```bash
+AUTOFIX_PREVIEW_ROOT=/tmp/autofix-previews AUTOFIX_PREVIEW_PORT=8080 pnpm preview:server
+```
+
+验证服务状态：
+
+```bash
+curl http://localhost:8080/health
+```
+
+如果部署到服务器，Nginx 可使用类似配置：
+
+```nginx
+server {
+  listen 80;
+  server_name preview.your-domain.com;
+
+  root /var/www/autofix-previews;
+
+  location ~ ^/previews/([^/]+)(/.*)?$ {
+    try_files $uri $uri/ /previews/$1/index.html;
+    add_header Cache-Control "no-store";
+  }
+}
+```
+
+常见失败排查：
+
+- 链接无法连接：确认 `pnpm preview:server` 或 Nginx 已启动，并与 `AUTOFIX_PREVIEW_PUBLIC_BASE_URL` 或 `AUTOFIX_PREVIEW_HOST/PORT` 对应。
+- 返回 404：确认 `/tmp/autofix-previews/previews/{previewId}/index.html` 存在。
+- 静态资源路径错乱：优先检查平台生成的预览 base path 和 AI manifest 中的 `basePath` 是否与公开路径一致。
+- 页面仍是旧内容：刷新浏览器缓存，或确认当前 Bug 的新一轮 Agent 已清空并重新写入 `previewUrl`。
+
+## 项目配置
+
+项目配置统一维护在数据库中，可通过前端“项目”页面或项目管理 API 创建和编辑。每个项目包含：
+
+- `projectKey`：项目标识。
+- `repoUrl`：仓库地址，Agent 会基于该地址创建修复工作区。
+- `validationCommands`：Codex 修复后执行的验证命令列表。
+- `previewConfig`：项目级预览构建配置，只允许维护构建命令、产物目录、AI 构建提示和候选产物目录；资源基础路径由平台自动生成。
+
+预览部署根目录和访问基础地址由后端环境变量控制，项目用户不能指定服务器部署位置：
+
+- `AUTOFIX_PREVIEW_ROOT`：预览文件根目录，实际产物发布到 `${AUTOFIX_PREVIEW_ROOT}/previews/{previewId}/`。
+- `AUTOFIX_PREVIEW_PUBLIC_BASE_URL`：可选，公开访问地址前缀；未配置时使用 `AUTOFIX_PREVIEW_HOST` 和 `AUTOFIX_PREVIEW_PORT` 生成。
+
+Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
+
+## 前端代码组织
+
+- API 请求统一放在 `apps/web/src/api`。
+- 业务类型统一放在 `apps/web/src/types`。
+- Bug 业务模块统一放在 `apps/web/src/features/bugs`。
+- 页面逻辑优先放在 `composables`，页面和组件只保留必要模板绑定。
+- 样式优先使用 UnoCSS 原子类，不再维护大块全局业务 CSS。
+
+## 后续计划
+
+MVP 主流程已完成：测试提交 Bug、Agent 自动修复、生成预览链接、测试验收、自动合并目标分支和基础冲突自愈。后续进入增强阶段，可逐步补充项目配置 UI、队列并发、Docker 隔离、真实 GitHub/GitLab PR API 和工作区生命周期管理。
