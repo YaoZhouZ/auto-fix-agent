@@ -1,9 +1,16 @@
-import type { AgentRun, Bug, BugListScope, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
+import type { AgentRun, Bug, BugFailureReason, BugListScope, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
 import { request } from './http';
 
-export function listBugs(scope: BugListScope = 'ALL') {
-  const query = scope === 'ALL' ? '' : `?scope=${encodeURIComponent(scope)}`;
-  return request<Bug[]>(`/bugs${query}`);
+export function listBugs(scope: BugListScope = 'ALL', failureReason: BugFailureReason | 'ALL' = 'ALL') {
+  const query = new URLSearchParams();
+  if (scope !== 'ALL') {
+    query.set('scope', scope);
+  }
+  if (failureReason !== 'ALL') {
+    query.set('failureReason', failureReason);
+  }
+  const queryString = query.toString();
+  return request<Bug[]>(`/bugs${queryString ? `?${queryString}` : ''}`);
 }
 
 export function getBug(id: string) {
@@ -79,5 +86,13 @@ export function updatePreviewUrl(id: string, previewUrl: string) {
   return request<Bug>(`/bugs/${id}/preview-url`, {
     method: 'PATCH',
     body: JSON.stringify({ previewUrl }),
+  });
+}
+
+
+export function handoffBug(id: string, reason: BugFailureReason, detail?: string) {
+  return request<Bug>(`/bugs/${id}/manual-handoff`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, detail }),
   });
 }

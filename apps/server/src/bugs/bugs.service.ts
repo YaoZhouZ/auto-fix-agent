@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Bug, BugStatus, QaStatus, UserRole } from '@prisma/client';
+import { Bug, BugFailureReason, BugStatus, Prisma, QaStatus, UserRole } from '@prisma/client';
 import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,7 +9,8 @@ import { ProjectsService } from '../projects/projects.service';
 import { AuthUser } from '../auth/auth.service';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
-import { BugListScope } from './dto/list-bugs-query.dto';
+import { BugFailureReasonFilter, BugListScope } from './dto/list-bugs-query.dto';
+import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
@@ -43,14 +44,16 @@ export class BugsService {
         repoUrl: runtimeProject.repoUrl,
         targetBranch: runtimeProject.defaultBranch,
         reporterId: currentUser.id,
+        failureReason: null,
+        failureDetail: null,
       },
       include: this.bugInclude(),
     });
   }
 
-  findAll(scope: BugListScope = 'ALL', currentUser?: AuthUser) {
+  findAll(scope: BugListScope = 'ALL', currentUser?: AuthUser, failureReason: BugFailureReasonFilter = 'ALL') {
     return this.prisma.bug.findMany({
-      where: this.buildListWhere(scope, currentUser),
+      where: this.buildListWhere(scope, currentUser, failureReason),
       include: this.bugInclude(),
       orderBy: { createdAt: 'desc' },
     });
@@ -184,6 +187,8 @@ export class BugsService {
         qaStatus: QaStatus.REJECTED,
         qaFeedback: rejectQaDto.feedback,
         agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
+        failureReason: BugFailureReason.QA_REJECTED,
+        failureDetail: rejectQaDto.feedback,
       },
       include: this.bugInclude(),
     });
@@ -212,6 +217,25 @@ export class BugsService {
     });
 
     return this.findOne(id);
+  }
+
+
+  async manualHandoff(id: string, manualHandoffDto: ManualHandoffDto) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.status === BugStatus.PROCESSING) {
+      throw new BadRequestException(`Bug ${id} cannot handoff while PROCESSING`);
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: {
+        status: BugStatus.FAILED,
+        failureReason: manualHandoffDto.reason,
+        failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(manualHandoffDto.reason),
+      },
+      include: this.bugInclude(),
+    });
   }
 
   async updatePreviewUrl(id: string, updatePreviewUrlDto: UpdatePreviewUrlDto) {
@@ -256,27 +280,66 @@ export class BugsService {
     ].join('\n');
   }
 
-  private buildListWhere(scope: BugListScope, currentUser?: AuthUser) {
+  private buildListWhere(scope: BugListScope, currentUser?: AuthUser, failureReason: BugFailureReasonFilter = 'ALL') {
+    const where: Prisma.BugWhereInput = {};
+
+    if (failureReason !== 'ALL') {
+      where.failureReason = failureReason;
+    }
+
     if (!currentUser || scope === 'ALL') {
-      return {};
+      return where;
     }
 
     if (scope === 'REPORTED_BY_ME') {
-      return { reporterId: currentUser.id };
+      where.reporterId = currentUser.id;
+      return where;
     }
 
     if (scope === 'ASSIGNED_TO_ME') {
-      return { assigneeId: currentUser.id };
+      where.assigneeId = currentUser.id;
+      return where;
     }
 
     if (scope === 'PENDING_QA_ME') {
-      return {
-        reporterId: currentUser.id,
-        qaStatus: QaStatus.PENDING_QA,
-      };
+      where.reporterId = currentUser.id;
+      where.qaStatus = QaStatus.PENDING_QA;
     }
 
-    return {};
+    return where;
+  }
+
+
+  private defaultFailureDetail(reason: BugFailureReason) {
+    if (reason === BugFailureReason.PERMISSION_DENIED) {
+      return '权限不足，需要人工检查仓库、分支或执行环境权限。';
+    }
+
+    if (reason === BugFailureReason.MERGE_CONFLICT) {
+      return '合并冲突无法自动修复，需要人工介入处理冲突文件。';
+    }
+
+    if (reason === BugFailureReason.PREVIEW_FAILED) {
+      return '预览部署失败，需要人工检查构建产物或预览服务配置。';
+    }
+
+    if (reason === BugFailureReason.CODEX_TIMEOUT) {
+      return 'Codex 执行超时，需要人工拆分问题或补充上下文后重试。';
+    }
+
+    if (reason === BugFailureReason.BUILD_FAILED) {
+      return '构建或验证失败，需要人工检查失败命令和修复结果。';
+    }
+
+    if (reason === BugFailureReason.QA_REJECTED) {
+      return '测试验收不通过，需要根据反馈继续修复。';
+    }
+
+    if (reason === BugFailureReason.MANUAL_HANDOFF) {
+      return '已转入人工处理。';
+    }
+
+    return '失败原因未识别，需要人工查看 Agent 日志。';
   }
 
   private bugInclude() {

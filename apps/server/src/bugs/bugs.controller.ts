@@ -9,6 +9,7 @@ import { BugsService } from './bugs.service';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { ListBugsQueryDto } from './dto/list-bugs-query.dto';
+import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
 import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
@@ -28,7 +29,7 @@ export class BugsController {
 
   @Get()
   findAll(@Query() query: ListBugsQueryDto, @CurrentUser() currentUser: AuthUser) {
-    return this.bugsService.findAll(query.scope, currentUser);
+    return this.bugsService.findAll(query.scope, currentUser, query.failureReason);
   }
 
   @Sse(':id/events')
@@ -87,6 +88,12 @@ export class BugsController {
     @CurrentUser() currentUser: AuthUser,
   ) {
     return this.bugsService.assign(id, assignBugDto, currentUser);
+  }
+
+
+  @Post(':id/manual-handoff')
+  manualHandoff(@Param('id') id: string, @Body() manualHandoffDto: ManualHandoffDto) {
+    return this.bugsService.manualHandoff(id, manualHandoffDto);
   }
 
   @Patch(':id/preview-url')

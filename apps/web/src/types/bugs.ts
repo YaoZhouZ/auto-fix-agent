@@ -1,6 +1,8 @@
 import type { AuthUser } from './auth';
 import type { ProjectVersion } from './projects';
 
+export type BugFailureReason = 'CODEX_TIMEOUT' | 'MERGE_CONFLICT' | 'BUILD_FAILED' | 'PERMISSION_DENIED' | 'PREVIEW_FAILED' | 'QA_REJECTED' | 'MANUAL_HANDOFF' | 'UNKNOWN';
+
 export type BugStatus =
   | 'PENDING'
   | 'PROCESSING'
@@ -38,6 +40,8 @@ export type Bug = {
   projectKey: string;
   projectVersionId: string | null;
   projectVersion: ProjectVersion | null;
+  failureReason: BugFailureReason | null;
+  failureDetail: string | null;
   repoUrl?: string;
   targetBranch: string;
   status: BugStatus;

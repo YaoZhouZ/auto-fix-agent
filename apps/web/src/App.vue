@@ -59,7 +59,9 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
           :scope="bugWorkspace.bugListScope.value"
+          :failure-reason="bugWorkspace.bugFailureReason.value"
           @delete="bugWorkspace.deleteCurrentBug"
+          @failure-reason-change="bugWorkspace.setBugFailureReason"
           @navigate="bugWorkspace.navigateTo"
           @scope-change="bugWorkspace.setBugListScope"
         />
@@ -107,6 +109,7 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           @cancel="bugWorkspace.cancelCurrentBug"
           @delete="bugWorkspace.deleteCurrentBug"
           @assign="bugWorkspace.assignCurrentBug"
+          @handoff="bugWorkspace.handoffCurrentBug"
           @navigate="bugWorkspace.navigateTo"
           @qa-accept="bugWorkspace.acceptQaResult"
           @qa-reject="bugWorkspace.rejectQaResult"

@@ -2,10 +2,11 @@
 import { computed, ref, watch } from 'vue';
 import BaseModal from '../../../components/BaseModal.vue';
 import QaStatusBadge from '../components/QaStatusBadge.vue';
+import { failureReasonOptions, getFailureReasonHint, getFailureReasonLabel } from '../failure';
 import StatusBadge from '../components/StatusBadge.vue';
 import { formatDateTime } from '../formatters';
 import type { AuthUser } from '../../../types/auth';
-import type { AgentRun, Bug } from '../../../types/bugs';
+import type { AgentRun, Bug, BugFailureReason } from '../../../types/bugs';
 
 const props = defineProps<{
   bug: Bug | null;
@@ -25,12 +26,17 @@ const emit = defineEmits<{
   resolve: [];
   savePreviewUrl: [previewUrl: string];
   assign: [assigneeId: string | null];
+  handoff: [reason: BugFailureReason, detail?: string];
   startAgent: [runner?: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
 }>();
 
 const qaFeedback = ref('');
 const previewUrlInput = ref('');
 const selectedRun = ref<AgentRun | null>(null);
+const handoffReason = ref<BugFailureReason>('MANUAL_HANDOFF');
+const handoffDetail = ref('');
+
+const handoffReasonOptions = failureReasonOptions.filter((option): option is { label: string; value: BugFailureReason } => option.value !== 'ALL');
 
 const qaRejectTemplates = [
   { label: '仍未修复', text: '仍未修复：按照原复现步骤操作后，问题仍然存在。\n补充现象：' },
@@ -63,6 +69,8 @@ watch(
   (bug) => {
     qaFeedback.value = '';
     previewUrlInput.value = bug?.previewUrl || '';
+    handoffReason.value = bug?.failureReason || 'MANUAL_HANDOFF';
+    handoffDetail.value = bug?.failureDetail || '';
   },
   { immediate: true },
 );
@@ -110,6 +118,11 @@ function handleAssigneeChange(event: Event) {
   emit('assign', target.value || null);
 }
 
+
+
+function submitManualHandoff() {
+  emit('handoff', handoffReason.value, handoffDetail.value.trim() || undefined);
+}
 
 function confirmQaAccept() {
   if (!props.bug) {
@@ -445,6 +458,37 @@ function openRunLogs(run: AgentRun) {
               </form>
             </div>
           </dl>
+        </section>
+
+        <section v-if="bug.status === 'FAILED' || bug.failureReason" class="min-w-0 rounded-lg border border-red-100 bg-red-50/40 p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base text-red-900 font-semibold">失败诊断</h3>
+            <span class="rounded-full bg-white px-2.5 py-1 text-xs text-red-700 font-medium">{{ getFailureReasonLabel(bug.failureReason) }}</span>
+          </div>
+          <p class="mt-3 text-sm text-red-700 leading-6">{{ getFailureReasonHint(bug.failureReason) }}</p>
+          <p v-if="bug.failureDetail" class="mt-3 whitespace-pre-wrap break-words rounded-md bg-white px-3 py-2 text-sm text-red-700 leading-6">{{ bug.failureDetail }}</p>
+          <div class="mt-4 grid gap-3 border-t border-red-100 pt-4">
+            <p class="text-xs text-red-700 font-medium">转人工处理</p>
+            <select
+              v-model="handoffReason"
+              class="rounded-md border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
+            >
+              <option v-for="reason in handoffReasonOptions" :key="reason.value" :value="reason.value">{{ reason.label }}</option>
+            </select>
+            <textarea
+              v-model="handoffDetail"
+              class="min-h-20 rounded-md border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
+              placeholder="补充人工处理说明，例如权限缺失、冲突文件、构建失败命令等。"
+            />
+            <button
+              class="rounded-md border border-red-200 bg-white px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+              type="button"
+              :disabled="isSubmitting"
+              @click="submitManualHandoff"
+            >
+              标记转人工处理
+            </button>
+          </div>
         </section>
 
         <section class="min-w-0 rounded-lg border border-slate-200 p-5">

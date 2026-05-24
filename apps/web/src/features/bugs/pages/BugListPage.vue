@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import QaStatusBadge from '../components/QaStatusBadge.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import { failureReasonOptions, getFailureReasonLabel } from '../failure';
 import { formatDateTime } from '../formatters';
-import type { Bug, BugListScope } from '../../../types/bugs';
+import type { Bug, BugFailureReason, BugListScope } from '../../../types/bugs';
 
 const props = defineProps<{
   bugs: Bug[];
   isLoading: boolean;
   isSubmitting: boolean;
   scope: BugListScope;
+  failureReason: BugFailureReason | 'ALL';
 }>();
 
 const emit = defineEmits<{
   delete: [id: string];
   navigate: [hash: string];
   scopeChange: [scope: BugListScope];
+  failureReasonChange: [reason: BugFailureReason | 'ALL'];
 }>();
 
 const scopeFilters: Array<{ label: string; value: BugListScope }> = [
@@ -61,6 +64,15 @@ function confirmDelete(bug: Bug) {
             {{ filter.label }}
           </button>
         </div>
+        <select
+          class="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          :value="failureReason"
+          @change="emit('failureReasonChange', ($event.target as HTMLSelectElement).value as BugFailureReason | 'ALL')"
+        >
+          <option v-for="reason in failureReasonOptions" :key="reason.value" :value="reason.value">
+            {{ reason.label }}
+          </option>
+        </select>
         <button
           class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
           type="button"
@@ -101,6 +113,7 @@ function confirmDelete(bug: Bug) {
               <div class="min-w-0">
                 <span class="block truncate text-slate-900 font-medium">{{ bug.title }}</span>
                 <span class="mt-1 block truncate text-xs text-slate-500">{{ bug.description }}</span>
+                <span v-if="bug.failureReason" class="mt-2 inline-flex rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">{{ getFailureReasonLabel(bug.failureReason) }}</span>
               </div>
             </td>
             <td class="px-6 py-4 align-top">

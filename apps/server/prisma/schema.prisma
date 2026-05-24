@@ -16,6 +16,17 @@ enum BugStatus {
   CANCELED
 }
 
+enum BugFailureReason {
+  CODEX_TIMEOUT
+  MERGE_CONFLICT
+  BUILD_FAILED
+  PERMISSION_DENIED
+  PREVIEW_FAILED
+  QA_REJECTED
+  MANUAL_HANDOFF
+  UNKNOWN
+}
+
 enum AgentRunStatus {
   RUNNING
   SUCCESS
@@ -63,6 +74,8 @@ model Bug {
   qaStatus        QaStatus   @default(NOT_READY)
   qaFeedback      String?
   agentSummary    String?
+  failureReason   BugFailureReason?
+  failureDetail   String?
   reporterId      String?
   assigneeId      String?
   projectVersionId String?
@@ -78,6 +91,7 @@ model Bug {
   @@index([reporterId])
   @@index([assigneeId])
   @@index([projectVersionId])
+  @@index([failureReason])
   @@index([createdAt])
 }
 

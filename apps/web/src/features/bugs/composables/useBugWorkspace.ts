@@ -1,11 +1,11 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
+import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
 import { listActiveProjectVersions, listEnabledProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
-import type { AgentRunnerType, Bug, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
+import type { AgentRunnerType, Bug, BugFailureReason, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit' | 'projects';
 type ToastTone = 'success' | 'error';
@@ -42,6 +42,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   const projects = ref<Project[]>([]);
   const projectVersions = ref<ProjectVersion[]>([]);
   const bugListScope = ref<BugListScope>('ALL');
+  const bugFailureReason = ref<BugFailureReason | 'ALL'>('ALL');
   const route = useRoute();
   const router = useRouter();
   const isLoading = ref(false);
@@ -92,6 +93,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
         projects.value = [];
         projectVersions.value = [];
         bugListScope.value = 'ALL';
+        bugFailureReason.value = 'ALL';
         closeEventSource();
         return;
       }
@@ -112,6 +114,11 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     const scope = route.query.scope;
     if (typeof scope === 'string' && ['ALL', 'REPORTED_BY_ME', 'ASSIGNED_TO_ME', 'PENDING_QA_ME'].includes(scope)) {
       bugListScope.value = scope as BugListScope;
+    }
+
+    const failureReason = route.query.failureReason;
+    if (typeof failureReason === 'string' && ['ALL', 'CODEX_TIMEOUT', 'MERGE_CONFLICT', 'BUILD_FAILED', 'PERMISSION_DENIED', 'PREVIEW_FAILED', 'QA_REJECTED', 'MANUAL_HANDOFF', 'UNKNOWN'].includes(failureReason)) {
+      bugFailureReason.value = failureReason as BugFailureReason | 'ALL';
     }
   }
 
@@ -260,6 +267,25 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
+
+  async function handoffCurrentBug(reason: BugFailureReason, detail?: string) {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await handoffBug(selectedBug.value.id, reason, detail);
+      showToast('已标记为转人工处理', 'success');
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
   async function savePreviewUrl(previewUrl: string) {
     if (!selectedBug.value) {
       return;
@@ -366,12 +392,22 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isLoading.value = true;
 
     try {
-      bugs.value = await listBugs(bugListScope.value);
+      bugs.value = await listBugs(bugListScope.value, bugFailureReason.value);
     } catch (error) {
       setError(error);
     } finally {
       isLoading.value = false;
     }
+  }
+
+
+  async function setBugFailureReason(reason: BugFailureReason | 'ALL') {
+    if (bugFailureReason.value === reason) {
+      return;
+    }
+
+    bugFailureReason.value = reason;
+    await loadBugs();
   }
 
   async function setBugListScope(scope: BugListScope) {
@@ -592,6 +628,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     projects,
     projectVersions,
     bugListScope,
+    bugFailureReason,
     form,
     currentView,
     isLoading,
@@ -600,6 +637,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     enableMockAgent,
     navigateTo,
     setBugListScope,
+    setBugFailureReason,
     changeBugProject,
     changeBugVersion,
     submitBug,
@@ -610,6 +648,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     acceptQaResult,
     rejectQaResult,
     assignCurrentBug,
+    handoffCurrentBug,
     savePreviewUrl,
     startAgentRun,
     resetForm,

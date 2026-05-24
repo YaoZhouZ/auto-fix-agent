@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AgentRunStatus, BugStatus, QaStatus } from '@prisma/client';
 import { join } from 'node:path';
+import { classifyFailureReason } from '../bugs/failure-reason';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
@@ -111,6 +112,8 @@ export class AgentService {
         qaStatus: QaStatus.NOT_READY,
         qaFeedback: null,
         agentSummary: null,
+        failureReason: null,
+        failureDetail: null,
       },
     });
 
@@ -340,6 +343,8 @@ ${lastFailure}
         qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
+        failureReason: null,
+        failureDetail: null,
       },
     });
 
@@ -381,6 +386,8 @@ ${lastFailure}
         qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
+        failureReason: null,
+        failureDetail: null,
       },
     });
 
@@ -416,6 +423,8 @@ ${lastFailure}
       data: {
         status: BugStatus.FAILED,
         agentSummary: redactSensitiveText(message),
+        failureReason: classifyFailureReason(message),
+        failureDetail: redactSensitiveText(message),
       },
     });
 
@@ -447,7 +456,8 @@ ${lastFailure}
       return;
     }
 
-    const logLine = this.formatLog(redactSensitiveText(message));
+    const redactedMessage = redactSensitiveText(message);
+    const logLine = this.formatLog(this.formatStageLog(run.startedAt, redactedMessage));
 
     await this.prisma.agentRun.update({
       where: { id: runId },
@@ -533,6 +543,55 @@ ${lastFailure}
       const message = error instanceof Error ? error.message : '工作区回滚失败';
       await this.appendRunLog(runId, bugId, message);
     }
+  }
+
+
+  private formatStageLog(startedAt: Date, message: string) {
+    const stage = this.inferLogStage(message);
+    const elapsedMs = Math.max(0, Date.now() - startedAt.getTime());
+    return `[${stage}][+${this.formatDuration(elapsedMs)}] ${message}`;
+  }
+
+  private inferLogStage(message: string) {
+    if (/工作区|clone|checkout|branch/.test(message)) {
+      return '准备工作区';
+    }
+
+    if (/Codex|AI|修复尝试|代码变更/.test(message)) {
+      return 'Codex 修复';
+    }
+
+    if (/验证|validation|test|build/.test(message)) {
+      return '验证';
+    }
+
+    if (/预览|验收链接|preview|deploy/.test(message)) {
+      return '预览部署';
+    }
+
+    if (/交付|合并|PR|修复分支|commit|push/.test(message)) {
+      return '自动合并';
+    }
+
+    if (/失败|错误|超时|异常/.test(message)) {
+      return '失败诊断';
+    }
+
+    return '执行';
+  }
+
+  private formatDuration(durationMs: number) {
+    if (durationMs < 1000) {
+      return `${durationMs}ms`;
+    }
+
+    const seconds = Math.floor(durationMs / 1000);
+    if (seconds < 60) {
+      return `${seconds}s`;
+    }
+
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}m${seconds % 60}s`;
   }
 
   private formatLog(message: string) {
