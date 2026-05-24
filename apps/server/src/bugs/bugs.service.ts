@@ -138,7 +138,7 @@ export class BugsService {
 
     return this.prisma.bug.update({
       where: { id },
-      data: this.buildManualStatusUpdate(status),
+      data: this.buildManualStatusUpdate(status, bug),
       include: this.bugInclude(),
     });
   }
@@ -160,7 +160,7 @@ export class BugsService {
 
     return this.prisma.bug.update({
       where: { id },
-      data: { status: BugStatus.RESOLVED, manualProcessing: false },
+      data: { status: BugStatus.RESOLVED },
       include: this.bugInclude(),
     });
   }
@@ -182,7 +182,7 @@ export class BugsService {
 
     return this.prisma.bug.update({
       where: { id },
-      data: { status: BugStatus.CANCELED, manualProcessing: false },
+      data: { status: BugStatus.CANCELED },
       include: this.bugInclude(),
     });
   }
@@ -200,7 +200,6 @@ export class BugsService {
       where: { id },
       data: {
         status: BugStatus.RESOLVED,
-        manualProcessing: false,
         qaFeedback: null,
       },
     });
@@ -219,7 +218,6 @@ export class BugsService {
       where: { id },
       data: {
         status: BugStatus.QA_REJECTED,
-        manualProcessing: false,
         qaFeedback: rejectQaDto.feedback,
         agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
         failureReason: BugFailureReason.QA_REJECTED,
@@ -261,9 +259,9 @@ export class BugsService {
       where: { id },
       data: {
         status: BugStatus.FAILED,
-        manualProcessing: false,
-        failureReason: manualHandoffDto.reason,
-        failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(manualHandoffDto.reason),
+        manualProcessing: true,
+        failureReason: BugFailureReason.MANUAL_HANDOFF,
+        failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(BugFailureReason.MANUAL_HANDOFF),
       },
       include: this.bugInclude(),
     });
@@ -381,14 +379,16 @@ export class BugsService {
     return '失败原因未识别，需要人工查看 Agent 日志。';
   }
 
-  private buildManualStatusUpdate(status: BugStatus): Prisma.BugUpdateInput {
+  private buildManualStatusUpdate(status: BugStatus, bug: Bug): Prisma.BugUpdateInput {
+    const manualProcessing = bug.manualProcessing || status === BugStatus.PROCESSING;
+
     return {
       status,
-      manualProcessing: status === BugStatus.PROCESSING,
-      ...(status === BugStatus.PENDING ? { failureReason: null, failureDetail: null } : {}),
-      ...(status === BugStatus.PROCESSING ? { failureReason: null, failureDetail: null } : {}),
-      ...(status === BugStatus.PENDING_QA ? { failureReason: null, failureDetail: null } : {}),
-      ...(status === BugStatus.RESOLVED ? { qaFeedback: null, failureReason: null, failureDetail: null } : {}),
+      manualProcessing,
+      ...(manualProcessing ? { failureReason: BugFailureReason.MANUAL_HANDOFF, failureDetail: bug.failureDetail || this.defaultFailureDetail(BugFailureReason.MANUAL_HANDOFF) } : {}),
+      ...(!manualProcessing && status === BugStatus.PENDING ? { failureReason: null, failureDetail: null } : {}),
+      ...(!manualProcessing && status === BugStatus.PENDING_QA ? { failureReason: null, failureDetail: null } : {}),
+      ...(!manualProcessing && status === BugStatus.RESOLVED ? { qaFeedback: null, failureReason: null, failureDetail: null } : {}),
     };
   }
 

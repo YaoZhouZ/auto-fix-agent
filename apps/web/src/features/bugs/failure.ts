@@ -8,7 +8,7 @@ export const failureReasonOptions: Array<{ label: string; value: BugFailureReaso
   { label: '权限不足', value: 'PERMISSION_DENIED' },
   { label: '预览失败', value: 'PREVIEW_FAILED' },
   { label: '验收不通过', value: 'QA_REJECTED' },
-  { label: '转人工处理', value: 'MANUAL_HANDOFF' },
+  { label: '人工处理', value: 'MANUAL_HANDOFF' },
   { label: '未知原因', value: 'UNKNOWN' },
 ];
 
@@ -35,7 +35,7 @@ export function getFailureReasonHint(reason: BugFailureReason | null | undefined
     PERMISSION_DENIED: '执行、推送或预览权限不足，需要先处理仓库权限。',
     PREVIEW_FAILED: '预览构建或部署失败，需要人工检查产物和预览配置。',
     QA_REJECTED: '测试验收不通过，需要基于反馈继续修复。',
-    MANUAL_HANDOFF: '已转人工处理，后续由研发继续跟进。',
+    MANUAL_HANDOFF: '已人工处理，后续由研发继续跟进。',
     UNKNOWN: '失败原因未能自动识别，建议先查看 Agent 日志。',
   };
 

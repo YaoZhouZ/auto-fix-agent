@@ -101,9 +101,9 @@ export function assignBug(id: string, assigneeId: string | null) {
 }
 
 
-export function handoffBug(id: string, reason: BugFailureReason, detail?: string) {
+export function handoffBug(id: string, detail?: string) {
   return request<Bug>(`/bugs/${id}/manual-handoff`, {
     method: 'POST',
-    body: JSON.stringify({ reason, detail }),
+    body: JSON.stringify({ detail }),
   });
 }

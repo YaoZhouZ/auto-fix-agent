@@ -294,7 +294,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
 
-  async function handoffCurrentBug(reason: BugFailureReason, detail?: string) {
+  async function handoffCurrentBug(detail?: string) {
     if (!selectedBug.value) {
       return;
     }
@@ -303,8 +303,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isSubmitting.value = true;
 
     try {
-      selectedBug.value = await handoffBug(selectedBug.value.id, reason, detail);
-      showToast('已标记为转人工处理', 'success');
+      selectedBug.value = await handoffBug(selectedBug.value.id, detail);
+      showToast('已标记为人工处理', 'success');
     } catch (error) {
       setError(error);
     } finally {

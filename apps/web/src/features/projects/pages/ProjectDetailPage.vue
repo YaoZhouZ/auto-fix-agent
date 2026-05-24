@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
+import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProjectVersion, deleteProject, getProjectBoard, updateProjectVersion } from '../../../api/projects';
@@ -163,19 +164,18 @@ function previewConfigItems(config: PreviewConfig) {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col">
-      <div>
-        <h1 class="text-xl text-slate-900 font-semibold">项目详情</h1>
-        <p class="mt-1 text-sm text-slate-500">查看 Agent 运行时读取的项目配置与版本分支。</p>
-      </div>
-      <div class="flex flex-wrap justify-end gap-2">
-        <BaseButton @click="navigateTo('/projects')">返回列表</BaseButton>
+    <BreadcrumbHeader
+      :items="[{ label: '项目管理', to: '/projects' }, { label: project?.name || '项目详情' }]"
+      description="查看 Agent 运行时读取的项目配置与版本分支。"
+      @navigate="navigateTo"
+    >
+      <template #actions>
         <BaseButton v-if="project" variant="danger" :disabled="isProjectDeleting" @click="removeProject">
           {{ isProjectDeleting ? '删除中...' : '删除项目' }}
         </BaseButton>
         <BaseButton v-if="project" variant="primary" @click="navigateTo(`/projects/${project.projectKey}/edit`)">编辑</BaseButton>
-      </div>
-    </div>
+      </template>
+    </BreadcrumbHeader>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载项目详情...</div>

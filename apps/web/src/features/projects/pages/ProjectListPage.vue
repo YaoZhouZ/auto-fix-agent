@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
+import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { listProjects } from '../../../api/projects';
@@ -34,15 +35,17 @@ function navigateTo(path: string) {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col">
-      <div>
-        <h1 class="text-xl text-slate-900 font-semibold">项目管理</h1>
-        <p class="mt-1 text-sm text-slate-500">以项目卡片维护仓库、分支、验证命令和预览配置。</p>
-      </div>
-      <BaseButton variant="primary" @click="navigateTo('/projects/new')">
-        新建项目
-      </BaseButton>
-    </div>
+    <BreadcrumbHeader
+      :items="[{ label: '项目管理' }]"
+      description="以项目卡片维护仓库、分支、验证命令和预览配置。"
+      @navigate="navigateTo"
+    >
+      <template #actions>
+        <BaseButton variant="primary" @click="navigateTo('/projects/new')">
+          新建项目
+        </BaseButton>
+      </template>
+    </BreadcrumbHeader>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载项目...</div>

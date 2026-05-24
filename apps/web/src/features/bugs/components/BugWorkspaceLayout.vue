@@ -54,8 +54,8 @@ function handleDocumentClick(event: MouseEvent) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-100 text-slate-900">
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/75">
+  <div class="h-screen overflow-hidden overscroll-none bg-slate-100 text-slate-900">
+    <header class="h-12 shrink-0 border-b border-slate-200 bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/75">
       <div class="mx-auto flex h-12 max-w-7xl items-center gap-5 px-6">
         <div class="flex shrink-0 items-center gap-2.5">
           <div class="h-7 w-7 flex items-center justify-center rounded-md bg-slate-900 text-[11px] text-white font-semibold tracking-tight">
@@ -64,22 +64,16 @@ function handleDocumentClick(event: MouseEvent) {
           <p class="text-sm text-slate-900 font-semibold tracking-tight">AutoFix Agent</p>
         </div>
 
-        <nav class="flex items-center gap-1 rounded-lg bg-slate-100/80 p-0.5">
+        <nav class="flex items-center gap-5">
           <button
-            :class="[
-              'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-              currentView === 'dashboard' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800',
-            ]"
+            class="px-0.5 py-3 text-sm text-slate-500 font-medium transition-colors hover:text-slate-900"
             type="button"
             @click="emit('navigate', '/dashboard')"
           >
             工作台
           </button>
           <button
-            :class="[
-              'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-              currentView === 'projects' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800',
-            ]"
+            class="px-0.5 py-3 text-sm text-slate-500 font-medium transition-colors hover:text-slate-900"
             type="button"
             @click="emit('navigate', '/projects')"
           >
@@ -143,8 +137,10 @@ function handleDocumentClick(event: MouseEvent) {
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-6 py-5">
-      <slot />
+    <main class="h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain">
+      <div class="mx-auto max-w-7xl px-6 py-5">
+        <slot />
+      </div>
     </main>
   </div>
 </template>

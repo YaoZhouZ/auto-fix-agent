@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
+import BaseSelect from '../../../components/BaseSelect.vue';
+import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import BaseModal from '../../../components/BaseModal.vue';
 import UserAvatar from '../../../components/UserAvatar.vue';
-import { failureReasonOptions, getFailureReasonHint, getFailureReasonLabel } from '../failure';
+import { getFailureReasonHint, getFailureReasonLabel } from '../failure';
 import StatusBadge from '../components/StatusBadge.vue';
 import { formatDateTime } from '../formatters';
 import type { AuthUser } from '../../../types/auth';
-import type { AgentRun, Bug, BugFailureReason } from '../../../types/bugs';
+import type { AgentRun, Bug } from '../../../types/bugs';
 
 const props = defineProps<{
   bug: Bug | null;
@@ -26,16 +28,22 @@ const emit = defineEmits<{
   qaReject: [feedback: string];
   resolve: [];
   assign: [assigneeId: string | null];
-  handoff: [reason: BugFailureReason, detail?: string];
+  handoff: [detail?: string];
   startAgent: [runner?: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
 }>();
 
 const qaFeedback = ref('');
 const selectedRun = ref<AgentRun | null>(null);
-const handoffReason = ref<BugFailureReason>('MANUAL_HANDOFF');
 const handoffDetail = ref('');
 
-const handoffReasonOptions = failureReasonOptions.filter((option): option is { label: string; value: BugFailureReason } => option.value !== 'ALL');
+const assigneeOptions = computed(() => [
+  { label: '未指派', value: '' },
+  ...props.users.map((user) => ({
+    label: `${user.displayName || user.username} · ${roleLabel(user.role)}`,
+    value: user.id,
+  })),
+]);
+
 
 const qaRejectTemplates = [
   { label: '仍未修复', text: '仍未修复：按照原复现步骤操作后，问题仍然存在。\n补充现象：' },
@@ -44,7 +52,8 @@ const qaRejectTemplates = [
   { label: '补充复现', text: '复现步骤补充：\n1. \n2. \n实际结果：\n期望结果：' },
 ];
 
-const canStartAgent = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED');
+const isManualIntervention = computed(() => Boolean(props.bug?.manualProcessing));
+const canStartAgent = computed(() => !isManualIntervention.value && (props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED'));
 const canEditBug = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED');
 const isAgentProcessing = computed(() => Boolean(props.bug && props.bug.status === 'PROCESSING' && !props.bug.manualProcessing));
 const canCancelBug = computed(() => Boolean(props.bug && !isAgentProcessing.value && !['RESOLVED', 'CANCELED'].includes(props.bug.status)));
@@ -52,6 +61,17 @@ const canResolveManually = computed(() => Boolean(props.bug && !isAgentProcessin
 const canDeleteBug = computed(() => Boolean(props.bug && !isAgentProcessing.value));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
 const canManageAssignee = computed(() => props.currentUser?.role === 'ADMIN' && props.users.length > 0 && !props.isSubmitting);
+const breadcrumbItems = computed(() => {
+  if (!props.bug) {
+    return [{ label: '项目管理', to: '/projects' }, { label: 'Bug 详情' }];
+  }
+
+  return [
+    { label: '项目管理', to: '/projects' },
+    { label: props.bug.projectVersion?.project?.name || props.bug.projectKey, to: `/projects/${props.bug.projectKey}` },
+    { label: 'Bug 详情' },
+  ];
+});
 const qaStageSteps = computed(() => buildStageSteps(props.bug));
 const isLogModalOpen = computed({
   get: () => selectedRun.value !== null,
@@ -66,7 +86,6 @@ watch(
   () => props.bug,
   (bug) => {
     qaFeedback.value = '';
-    handoffReason.value = bug?.failureReason || 'MANUAL_HANDOFF';
     handoffDetail.value = bug?.failureDetail || '';
   },
   { immediate: true },
@@ -101,15 +120,9 @@ function roleLabel(role: AuthUser['role'] | undefined) {
   return '未知角色';
 }
 
-function handleAssigneeChange(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  emit('assign', target.value || null);
-}
-
-
 
 function submitManualHandoff() {
-  emit('handoff', handoffReason.value, handoffDetail.value.trim() || undefined);
+  emit('handoff', handoffDetail.value.trim() || undefined);
 }
 
 function confirmQaAccept() {
@@ -213,15 +226,17 @@ function openRunLogs(run: AgentRun) {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col max-sm:items-start">
-      <div>
-        <h1 class="text-xl text-slate-900 font-semibold">Bug 详情</h1>
-        <p class="mt-1 text-sm text-slate-500">查看缺陷上下文、Agent 执行、代码交付与测试验收状态。</p>
-      </div>
-      <BaseButton @click="emit('navigate', '__back__')">
-        返回列表
-      </BaseButton>
-    </div>
+    <BreadcrumbHeader
+      :items="breadcrumbItems"
+      description="查看缺陷上下文、Agent 执行、代码交付与测试验收状态。"
+      @navigate="emit('navigate', $event)"
+    >
+      <template #actions>
+        <BaseButton @click="emit('navigate', '__back__')">
+          返回列表
+        </BaseButton>
+      </template>
+    </BreadcrumbHeader>
 
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载 Bug 详情...</div>
     <div v-else-if="!bug" class="px-6 py-12 text-center text-sm text-slate-500">未找到该 Bug。</div>
@@ -231,6 +246,7 @@ function openRunLogs(run: AgentRun) {
         <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-5">
           <div class="flex min-w-0 flex-wrap items-center gap-3">
             <StatusBadge :status="bug.status" />
+            <span v-if="isManualIntervention" class="rounded-full bg-amber-50 px-2.5 py-1 text-xs text-amber-700 font-medium ring-1 ring-amber-200">人工处理</span>
             <span class="min-w-0 truncate text-xs text-slate-500">{{ bug.id }}</span>
           </div>
           <h2 class="mt-3 break-words text-2xl text-slate-900 font-semibold leading-9">{{ bug.title }}</h2>
@@ -271,19 +287,14 @@ function openRunLogs(run: AgentRun) {
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">经办人</dt>
             <dd class="mt-2">
-              <div v-if="canManageAssignee" class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1.5">
+              <div v-if="canManageAssignee" class="flex items-center gap-2">
                 <UserAvatar :user="bug.assignee" size="sm" />
-                <select
-                  class="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                  :value="bug.assigneeId || ''"
+                <BaseSelect
+                  :model-value="bug.assigneeId || ''"
+                  :options="assigneeOptions"
                   :disabled="isSubmitting"
-                  @change="handleAssigneeChange"
-                >
-                  <option value="">未指派</option>
-                  <option v-for="user in users" :key="user.id" :value="user.id">
-                    {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
-                  </option>
-                </select>
+                  @change="emit('assign', $event || null)"
+                />
               </div>
               <span v-else class="flex min-w-0 items-center gap-2" :title="personName(bug.assignee)">
                 <UserAvatar :user="bug.assignee" size="sm" />
@@ -313,7 +324,7 @@ function openRunLogs(run: AgentRun) {
           </div>
         </dl>
 
-        <section class="mt-5 rounded-lg border border-slate-200 bg-white p-5">
+        <section v-if="!isManualIntervention" class="mt-5 rounded-lg border border-slate-200 bg-white p-5">
           <div class="flex items-center justify-between gap-3">
             <h3 class="text-base text-slate-900 font-semibold">修复阶段进度</h3>
             <span class="text-xs text-slate-500">从工作区准备到自动合并</span>
@@ -373,7 +384,7 @@ function openRunLogs(run: AgentRun) {
                 <span v-else class="text-slate-500">暂无</span>
               </dd>
             </div>
-            <div>
+            <div v-if="!isManualIntervention">
               <dt class="text-xs text-slate-500 font-medium">测试验收页面</dt>
               <dd class="mt-2">
                 <a
@@ -391,7 +402,13 @@ function openRunLogs(run: AgentRun) {
           </dl>
         </section>
 
-        <section v-if="bug.status === 'FAILED' || bug.failureReason" class="min-w-0 rounded-lg border border-red-100 bg-red-50/40 p-5">
+        <section v-if="isManualIntervention" class="min-w-0 rounded-lg border border-amber-100 bg-amber-50/50 p-5">
+          <h3 class="text-base text-amber-900 font-semibold">人工处理</h3>
+          <p class="mt-3 text-sm text-amber-800 leading-6">该 Bug 已由人工处理，不再进入 AI 修复流程。</p>
+          <p v-if="bug.failureDetail" class="mt-3 whitespace-pre-wrap break-words rounded-md bg-white px-3 py-2 text-sm text-amber-800 leading-6">{{ bug.failureDetail }}</p>
+        </section>
+
+        <section v-if="!isManualIntervention && (bug.status === 'FAILED' || bug.failureReason)" class="min-w-0 rounded-lg border border-red-100 bg-red-50/40 p-5">
           <div class="flex items-center justify-between gap-3">
             <h3 class="text-base text-red-900 font-semibold">失败诊断</h3>
             <span class="rounded-full bg-white px-2.5 py-1 text-xs text-red-700 font-medium">{{ getFailureReasonLabel(bug.failureReason) }}</span>
@@ -399,25 +416,19 @@ function openRunLogs(run: AgentRun) {
           <p class="mt-3 text-sm text-red-700 leading-6">{{ getFailureReasonHint(bug.failureReason) }}</p>
           <p v-if="bug.failureDetail" class="mt-3 whitespace-pre-wrap break-words rounded-md bg-white px-3 py-2 text-sm text-red-700 leading-6">{{ bug.failureDetail }}</p>
           <div class="mt-4 grid gap-3 border-t border-red-100 pt-4">
-            <p class="text-xs text-red-700 font-medium">转人工处理</p>
-            <select
-              v-model="handoffReason"
-              class="rounded-md border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
-            >
-              <option v-for="reason in handoffReasonOptions" :key="reason.value" :value="reason.value">{{ reason.label }}</option>
-            </select>
+            <p class="text-xs text-red-700 font-medium">人工处理</p>
             <textarea
               v-model="handoffDetail"
               class="min-h-20 rounded-md border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
-              placeholder="补充人工处理说明，例如权限缺失、冲突文件、构建失败命令等。"
+              placeholder="补充处理说明，例如权限缺失、冲突文件、构建失败命令等。"
             />
             <BaseButton variant="danger" :disabled="isSubmitting" @click="submitManualHandoff">
-              标记转人工处理
+              标记为人工处理
             </BaseButton>
           </div>
         </section>
 
-        <section class="min-w-0 rounded-lg border border-slate-200 p-5">
+        <section v-if="!isManualIntervention" class="min-w-0 rounded-lg border border-slate-200 p-5">
           <div class="flex items-center justify-between gap-3">
             <h3 class="text-base text-slate-900 font-semibold">测试验收</h3>
           </div>

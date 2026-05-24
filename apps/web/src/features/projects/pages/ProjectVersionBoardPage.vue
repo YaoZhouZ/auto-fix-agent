@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
+import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listProjectVersionBugs } from '../../../api/projects';
@@ -21,7 +22,7 @@ const statusFilters: Array<{ label: string; value: BugBoardStatus }> = [
   { label: '修复中', value: 'PROCESSING' },
   { label: '待验收', value: 'PENDING_QA' },
   { label: '验收不通过', value: 'QA_REJECTED' },
-  { label: '需人工介入', value: 'FAILED' },
+  { label: '人工处理', value: 'FAILED' },
   { label: '已完成', value: 'RESOLVED' },
 ];
 
@@ -85,17 +86,19 @@ function personName(user: Bug['reporter']) {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-lg:flex-col">
-      <div>
-        <p class="text-xs text-slate-500 font-medium">版本 Bug 看板</p>
-        <h1 class="mt-1 text-xl text-slate-900 font-semibold">{{ board ? `${board.project.name} / ${board.version.name}` : '版本看板' }}</h1>
-        <p class="mt-1 text-sm text-slate-500">按版本聚合缺陷处理、验收和失败状态。</p>
-      </div>
-      <div class="flex gap-2">
-        <BaseButton @click="navigateTo(`/projects/${currentProjectKey()}`)">返回项目</BaseButton>
+    <BreadcrumbHeader
+      :items="[
+        { label: '项目管理', to: '/projects' },
+        { label: board?.project.name || currentProjectKey(), to: `/projects/${currentProjectKey()}` },
+        { label: board?.version.name || '版本看板' },
+      ]"
+      description="按版本聚合缺陷处理、验收和失败状态。"
+      @navigate="navigateTo"
+    >
+      <template #actions>
         <BaseButton variant="primary" @click="navigateTo(`/bugs/new?projectKey=${currentProjectKey()}&versionId=${currentVersionId()}`)">提交 Bug</BaseButton>
-      </div>
-    </div>
+      </template>
+    </BreadcrumbHeader>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载版本看板...</div>
@@ -107,7 +110,7 @@ function personName(user: Bug['reporter']) {
         <div class="rounded-lg bg-amber-50 p-4"><dt class="text-xs text-amber-700 font-medium">待修复</dt><dd class="mt-1 text-2xl text-amber-900 font-semibold">{{ board.stats.pendingFix }}</dd></div>
         <div class="rounded-lg bg-blue-50 p-4"><dt class="text-xs text-blue-700 font-medium">修复中</dt><dd class="mt-1 text-2xl text-blue-900 font-semibold">{{ board.stats.processing }}</dd></div>
         <div class="rounded-lg bg-purple-50 p-4"><dt class="text-xs text-purple-700 font-medium">待验收</dt><dd class="mt-1 text-2xl text-purple-900 font-semibold">{{ board.stats.pendingQa }}</dd></div>
-        <div class="rounded-lg bg-red-50 p-4"><dt class="text-xs text-red-700 font-medium">需人工介入</dt><dd class="mt-1 text-2xl text-red-900 font-semibold">{{ board.stats.failed }}</dd></div>
+        <div class="rounded-lg bg-red-50 p-4"><dt class="text-xs text-red-700 font-medium">人工处理</dt><dd class="mt-1 text-2xl text-red-900 font-semibold">{{ board.stats.failed }}</dd></div>
         <div class="rounded-lg bg-emerald-50 p-4"><dt class="text-xs text-emerald-700 font-medium">已完成</dt><dd class="mt-1 text-2xl text-emerald-900 font-semibold">{{ board.stats.resolved }}</dd></div>
       </dl>
 

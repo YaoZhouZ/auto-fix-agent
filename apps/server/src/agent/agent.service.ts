@@ -66,6 +66,10 @@ export class AgentService {
       throw new NotFoundException(`Bug ${bugId} not found`);
     }
 
+    if (bug.manualProcessing) {
+      throw new BadRequestException(`Bug ${bugId} is already in manual intervention`);
+    }
+
     if (bug.status === BugStatus.PROCESSING) {
       throw new BadRequestException(`Bug ${bugId} is already processing`);
     }

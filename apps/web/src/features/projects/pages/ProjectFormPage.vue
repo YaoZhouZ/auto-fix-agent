@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
+import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProject, getProject, updateProject } from '../../../api/projects';
@@ -156,15 +157,17 @@ function cancel() {
 
 <template>
   <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
-    <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col">
-      <div>
-        <h1 class="text-xl text-slate-900 font-semibold">{{ isEdit ? '编辑项目' : '新建项目' }}</h1>
-        <p class="mt-1 text-sm text-slate-500">项目配置统一维护在数据库中，会直接影响 Agent 运行时配置。</p>
-      </div>
-      <BaseButton @click="cancel">
-        返回
-      </BaseButton>
-    </div>
+    <BreadcrumbHeader
+      :items="[{ label: '项目管理', to: '/projects' }, { label: isEdit ? '编辑项目' : '新建项目' }]"
+      description="项目配置统一维护在数据库中，会直接影响 Agent 运行时配置。"
+      @navigate="(path) => router.push(path)"
+    >
+      <template #actions>
+        <BaseButton @click="cancel">
+          返回
+        </BaseButton>
+      </template>
+    </BreadcrumbHeader>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载项目...</div>

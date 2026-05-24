@@ -79,10 +79,11 @@ Bug 只需要围绕 Agent 生命周期设计简单状态。
 
 | 状态 | 含义 | 可执行动作 |
 | --- | --- | --- |
-| `PENDING` | 已提交，待处理 | 编辑、触发 Agent |
-| `PROCESSING` | Agent 修复中 | 查看日志、取消任务 |
-| `PR_READY` | 修复成功，PR 已创建 | 查看 PR、标记解决 |
-| `FAILED` | Agent 修复失败 | 查看日志、重新触发、人工接管 |
+| `PENDING` | 已提交，待处理 | 编辑、触发 Agent、人工处理 |
+| `PROCESSING` | 修复中，可能是 Agent 自动修复或人工处理 | Agent 自动修复时查看日志；人工处理时手动流转 |
+| `PENDING_QA` | 修复完成，等待测试验收 | 打开验收页面、验收通过、验收不通过 |
+| `QA_REJECTED` | 验收不通过 | 编辑、重新触发 Agent、人工处理 |
+| `FAILED` | Agent 修复失败 | 查看日志、重新触发、人工处理 |
 | `RESOLVED` | 已解决 | 查看归档 |
 | `CANCELED` | 已取消 | 查看归档 |
 
@@ -244,8 +245,8 @@ Codex 执行结束后，平台执行外层验证命令。
 1. 收集 `git diff --name-only`。
 2. `git add` 和 `git commit`。
 3. `git push origin fix/agent-bug-{bugId}`。
-4. 调用 GitHub/GitLab API 创建 PR。
-5. Bug 状态更新为 `PR_READY`。
+4. 写入修复分支、提交 SHA、Review 链接和预览验收链接。
+5. Bug 状态更新为 `PENDING_QA`，等待测试验收。
 
 ## 9. 前端页面需求
 

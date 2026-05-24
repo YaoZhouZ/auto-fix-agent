@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
+import BaseSelect from '../../../components/BaseSelect.vue';
 import UserAvatar from '../../../components/UserAvatar.vue';
 import type { AuthUser } from '../../../types/auth';
 import type { CreateBugPayload } from '../../../types/bugs';
@@ -31,6 +32,22 @@ const canUseAdvanced = computed(() => props.currentUser?.role === 'ADMIN');
 const canSelectAssignee = computed(() => props.canManageAssignee !== false);
 
 const selectedAssignee = computed(() => props.users.find((user) => user.id === props.form.assigneeId) || null);
+const projectOptions = computed(() => props.projects.map((project) => ({
+  label: project.name,
+  value: project.projectKey,
+})));
+const versionOptions = computed(() => props.projectVersions.map((version) => ({
+  label: `${version.name} · ${version.targetBranch}`,
+  value: version.id,
+})));
+const assigneeOptions = computed(() => [
+  { label: '暂不指派', value: '' },
+  ...props.users.map((user) => ({
+    label: `${user.displayName || user.username} · ${roleLabel(user.role)}`,
+    value: user.id,
+  })),
+]);
+
 
 function roleLabel(role: AuthUser['role']) {
   if (role === 'ADMIN') {
@@ -66,54 +83,36 @@ function handleVersionChange(versionId: string) {
       <div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
         <div class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-project">所属项目</label>
-          <select
+          <BaseSelect
             v-if="projects.length"
-            id="bug-project"
-            class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
-            :value="form.projectKey"
-            required
-            @change="handleProjectChange(($event.target as HTMLSelectElement).value)"
-          >
-            <option value="" disabled>请选择项目</option>
-            <option v-for="project in projects" :key="project.projectKey" :value="project.projectKey">
-              {{ project.name }}
-            </option>
-          </select>
+            :model-value="form.projectKey"
+            :options="projectOptions"
+            placeholder="请选择项目"
+            @change="handleProjectChange"
+          />
           <input v-else id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="项目标识" />
         </div>
 
         <div class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-version">项目版本</label>
-          <select
+          <BaseSelect
             v-if="projectVersions.length"
-            id="bug-version"
-            class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
-            :value="form.projectVersionId"
-            required
-            @change="handleVersionChange(($event.target as HTMLSelectElement).value)"
-          >
-            <option value="" disabled>请选择版本</option>
-            <option v-for="version in projectVersions" :key="version.id" :value="version.id">
-              {{ version.name }} · {{ version.targetBranch }}
-            </option>
-          </select>
+            :model-value="form.projectVersionId"
+            :options="versionOptions"
+            placeholder="请选择版本"
+            @change="handleVersionChange"
+          />
           <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value="该项目暂无可用版本，请先在项目详情中创建版本" />
         </div>
 
         <div v-if="canSelectAssignee" class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-assignee">经办人</label>
-          <div class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2">
+          <div class="flex items-center gap-2">
             <UserAvatar :user="selectedAssignee" size="sm" />
-            <select
-              id="bug-assignee"
+            <BaseSelect
               v-model="form.assigneeId"
-              class="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
-            >
-              <option value="">暂不指派</option>
-              <option v-for="user in users" :key="user.id" :value="user.id">
-                {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
-              </option>
-            </select>
+              :options="assigneeOptions"
+            />
           </div>
         </div>
       </div>
