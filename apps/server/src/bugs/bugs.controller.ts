@@ -12,6 +12,7 @@ import { ListBugsQueryDto } from './dto/list-bugs-query.dto';
 import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { UpdateBugStatusDto } from './dto/update-bug-status.dto';
 
 @UseGuards(AuthGuard)
 @Controller('bugs')
@@ -53,6 +54,15 @@ export class BugsController {
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateBugDto: UpdateBugDto, @CurrentUser() currentUser: AuthUser) {
     return this.bugsService.update(id, updateBugDto, currentUser);
+  }
+
+  @Patch(':id/status')
+  updateStatus(
+    @Param('id') id: string,
+    @Body() updateBugStatusDto: UpdateBugStatusDto,
+    @CurrentUser() currentUser: AuthUser,
+  ) {
+    return this.bugsService.updateStatus(id, updateBugStatusDto.status, currentUser);
   }
 
   @Delete(':id')

@@ -1,11 +1,11 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug } from '../../../api/bugs';
+import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updateBugStatus } from '../../../api/bugs';
 import { listActiveProjectVersions, listProjectVersions, listProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
-import type { AgentRunnerType, Bug, BugFailureReason, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
+import type { AgentRunnerType, Bug, BugFailureReason, BugListScope, BugStatus, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
 type ToastTone = 'success' | 'error';
@@ -464,6 +464,25 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     await updateBugListRoute();
   }
 
+  async function changeBugStatus(id: string, status: BugStatus) {
+    const currentBug = bugs.value.find((bug) => bug.id === id);
+    if (!currentBug || currentBug.status === status) {
+      return;
+    }
+
+    const previousBugs = [...bugs.value];
+    bugs.value = bugs.value.map((bug) => bug.id === id ? { ...bug, status } : bug);
+
+    try {
+      const updatedBug = await updateBugStatus(id, status);
+      bugs.value = bugs.value.map((bug) => bug.id === id ? updatedBug : bug);
+      showToast('Bug 状态已更新', 'success');
+    } catch (error) {
+      bugs.value = previousBugs;
+      setError(error);
+    }
+  }
+
   async function setBugListScope(scope: BugListScope) {
     if (bugListScope.value === scope) {
       return;
@@ -655,7 +674,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
         fillFormFromBug(selectedBug.value);
       }
 
-      if (selectedBug.value.status === 'PROCESSING') {
+      if (selectedBug.value.status === 'PROCESSING' && !selectedBug.value.manualProcessing) {
         ensureEventSource(id);
       } else {
         closeEventSource();
@@ -692,7 +711,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     };
 
     eventSource.onerror = () => {
-      if (selectedBug.value?.status !== 'PROCESSING') {
+      if (selectedBug.value?.status !== 'PROCESSING' || selectedBug.value.manualProcessing) {
         closeEventSource();
       }
     };
@@ -865,6 +884,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     setBugListScope,
     setBugFailureReason,
     setBugListVersion,
+    changeBugStatus,
     changeBugProject,
     changeBugVersion,
     submitBug,

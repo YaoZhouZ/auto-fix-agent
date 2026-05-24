@@ -4,7 +4,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listProjectVersionBugs } from '../../../api/projects';
 import UserAvatar from '../../../components/UserAvatar.vue';
-import QaStatusBadge from '../../bugs/components/QaStatusBadge.vue';
 import StatusBadge from '../../bugs/components/StatusBadge.vue';
 import { formatDateTime } from '../../bugs/formatters';
 import type { Bug } from '../../../types/bugs';
@@ -146,7 +145,6 @@ function personName(user: Bug['reporter']) {
                 </div>
               </td>
               <td class="px-6 py-4 align-top"><StatusBadge :status="bug.status" /></td>
-              <td class="px-6 py-4 align-top"><QaStatusBadge :status="bug.qaStatus" /></td>
               <td class="px-6 py-4 align-top text-xs text-slate-500">
                 <div class="grid gap-1.5">
                   <span class="flex min-w-0 items-center gap-1.5">

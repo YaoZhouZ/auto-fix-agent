@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AgentRunStatus, BugStatus, QaStatus } from '@prisma/client';
+import { AgentRunStatus, BugStatus } from '@prisma/client';
 import { join } from 'node:path';
 import { classifyFailureReason } from '../bugs/failure-reason';
 import { PrismaService } from '../prisma/prisma.service';
@@ -103,13 +103,13 @@ export class AgentService {
       where: { id: bug.id },
       data: {
         status: BugStatus.PROCESSING,
+        manualProcessing: false,
         retryCount: { increment: 1 },
         prUrl: null,
         branchName: null,
         commitSha: null,
         reviewUrl: null,
         previewUrl: null,
-        qaStatus: QaStatus.NOT_READY,
         qaFeedback: null,
         agentSummary: null,
         failureReason: null,
@@ -334,13 +334,13 @@ ${lastFailure}
     await this.prisma.bug.update({
       where: { id: bugId },
       data: {
-        status: BugStatus.PR_READY,
+        status: BugStatus.PENDING_QA,
+        manualProcessing: false,
         prUrl: delivery.prUrl,
         branchName,
         commitSha: delivery.commitSha,
         reviewUrl: delivery.prUrl,
         previewUrl,
-        qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
         failureReason: null,
@@ -352,7 +352,7 @@ ${lastFailure}
       type: 'status',
       bugId,
       runId,
-      status: BugStatus.PR_READY,
+      status: BugStatus.PENDING_QA,
       message: summary,
     });
 
@@ -378,12 +378,12 @@ ${lastFailure}
     await this.prisma.bug.update({
       where: { id: bugId },
       data: {
-        status: BugStatus.PR_READY,
+        status: BugStatus.PENDING_QA,
+        manualProcessing: false,
         prUrl: null,
         branchName: null,
         commitSha: null,
         reviewUrl: null,
-        qaStatus: QaStatus.PENDING_QA,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
         failureReason: null,
@@ -395,7 +395,7 @@ ${lastFailure}
       type: 'status',
       bugId,
       runId,
-      status: BugStatus.PR_READY,
+      status: BugStatus.PENDING_QA,
       message: summary,
     });
 
@@ -422,6 +422,7 @@ ${lastFailure}
       where: { id: bugId },
       data: {
         status: BugStatus.FAILED,
+        manualProcessing: false,
         agentSummary: redactSensitiveText(message),
         failureReason: classifyFailureReason(message),
         failureDetail: redactSensitiveText(message),

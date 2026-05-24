@@ -1,12 +1,11 @@
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { getCurrentUser, login, logout } from '../../../api/auth';
 import { setAuthToken } from '../../../api/http';
 import { clearStoredAuthToken, getStoredAuthToken, storeAuthToken } from '../auth-session';
 import type { AuthUser, LoginPayload } from '../../../types/auth';
 
 export function useAuth() {
-  const route = useRoute();
   const router = useRouter();
   const token = ref(getStoredAuthToken());
   const currentUser = ref<AuthUser | null>(null);
@@ -54,7 +53,7 @@ export function useAuth() {
       currentUser.value = result.user;
       storeAuthToken(result.token);
       setAuthToken(result.token);
-      await router.replace(getRedirectPath());
+      await router.replace('/dashboard');
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : '登录失败';
     } finally {
@@ -77,12 +76,7 @@ export function useAuth() {
     currentUser.value = null;
     clearStoredAuthToken();
     setAuthToken('');
-    void router.replace({ name: 'login', query: { redirect: getRedirectPath() } });
-  }
-
-  function getRedirectPath() {
-    const redirect = route.query.redirect;
-    return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/bugs';
+    void router.replace({ name: 'login' });
   }
 
   return {

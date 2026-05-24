@@ -10,7 +10,8 @@ datasource db {
 enum BugStatus {
   PENDING
   PROCESSING
-  PR_READY
+  PENDING_QA
+  QA_REJECTED
   FAILED
   RESOLVED
   CANCELED
@@ -34,13 +35,6 @@ enum AgentRunStatus {
   CANCELED
 }
 
-enum QaStatus {
-  NOT_READY
-  PENDING_QA
-  ACCEPTED
-  REJECTED
-}
-
 enum UserRole {
   ADMIN
   TESTER
@@ -53,38 +47,38 @@ enum ProjectVersionStatus {
 }
 
 model Bug {
-  id              String     @id @default(uuid())
-  title           String
-  description     String
-  reproduceSteps  String
-  expectedResult  String
-  actualResult    String
-  environment     String
-  projectKey      String
-  repoUrl         String
-  targetBranch    String
-  status          BugStatus  @default(PENDING)
-  retryCount      Int        @default(0)
-  maxRetries      Int        @default(3)
-  prUrl           String?
-  branchName      String?
-  commitSha       String?
-  reviewUrl       String?
-  previewUrl      String?
-  qaStatus        QaStatus   @default(NOT_READY)
-  qaFeedback      String?
-  agentSummary    String?
-  failureReason   BugFailureReason?
-  failureDetail   String?
-  reporterId      String?
-  assigneeId      String?
+  id               String            @id @default(uuid())
+  title            String
+  description      String
+  reproduceSteps   String
+  expectedResult   String
+  actualResult     String
+  environment      String
+  projectKey       String
+  repoUrl          String
+  targetBranch     String
+  status           BugStatus         @default(PENDING)
+  manualProcessing Boolean           @default(false)
+  retryCount       Int               @default(0)
+  maxRetries       Int               @default(3)
+  prUrl            String?
+  branchName       String?
+  commitSha        String?
+  reviewUrl        String?
+  previewUrl       String?
+  qaFeedback       String?
+  agentSummary     String?
+  failureReason    BugFailureReason?
+  failureDetail    String?
+  reporterId       String?
+  assigneeId       String?
   projectVersionId String?
-  reporter        User?      @relation("ReportedBugs", fields: [reporterId], references: [id], onDelete: SetNull)
-  assignee        User?      @relation("AssignedBugs", fields: [assigneeId], references: [id], onDelete: SetNull)
-  projectVersion  ProjectVersion? @relation(fields: [projectVersionId], references: [id], onDelete: SetNull)
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
-  runs            AgentRun[]
+  reporter         User?             @relation("ReportedBugs", fields: [reporterId], references: [id], onDelete: SetNull)
+  assignee         User?             @relation("AssignedBugs", fields: [assigneeId], references: [id], onDelete: SetNull)
+  projectVersion   ProjectVersion?   @relation(fields: [projectVersionId], references: [id], onDelete: SetNull)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  runs             AgentRun[]
 
   @@index([status])
   @@index([projectKey])
@@ -130,17 +124,17 @@ model User {
 }
 
 model Project {
-  id                 String   @id @default(uuid())
-  projectKey         String   @unique
+  id                 String           @id @default(uuid())
+  projectKey         String           @unique
   name               String
   description        String?
   repoUrl            String
-  defaultBranch      String   @default("main")
+  defaultBranch      String           @default("main")
   defaultEnvironment String?
   validationCommands Json
   previewConfig      Json?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
   versions           ProjectVersion[]
 
   @@index([createdAt])

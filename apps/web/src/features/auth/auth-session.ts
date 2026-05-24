@@ -17,7 +17,5 @@ export function isAuthTokenStored() {
 }
 
 export function redirectToLogin() {
-  const currentPath = window.location.hash.replace(/^#/, '') || '/bugs';
-  const redirect = currentPath && currentPath !== '/login' ? currentPath : '/bugs';
-  window.location.hash = `#/login?redirect=${encodeURIComponent(redirect)}`;
+  window.location.hash = '#/login';
 }

@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
 import BaseModal from '../../../components/BaseModal.vue';
 import UserAvatar from '../../../components/UserAvatar.vue';
-import QaStatusBadge from '../components/QaStatusBadge.vue';
 import { failureReasonOptions, getFailureReasonHint, getFailureReasonLabel } from '../failure';
 import StatusBadge from '../components/StatusBadge.vue';
 import { formatDateTime } from '../formatters';
@@ -45,11 +44,12 @@ const qaRejectTemplates = [
   { label: '补充复现', text: '复现步骤补充：\n1. \n2. \n实际结果：\n期望结果：' },
 ];
 
-const canStartAgent = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.qaStatus === 'REJECTED');
-const canEditBug = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED');
-const canCancelBug = computed(() => Boolean(props.bug && !['PROCESSING', 'RESOLVED', 'CANCELED'].includes(props.bug.status)));
-const canResolveManually = computed(() => Boolean(props.bug && !['RESOLVED', 'PROCESSING', 'CANCELED'].includes(props.bug.status)));
-const canDeleteBug = computed(() => Boolean(props.bug && props.bug.status !== 'PROCESSING'));
+const canStartAgent = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED');
+const canEditBug = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED');
+const isAgentProcessing = computed(() => Boolean(props.bug && props.bug.status === 'PROCESSING' && !props.bug.manualProcessing));
+const canCancelBug = computed(() => Boolean(props.bug && !isAgentProcessing.value && !['RESOLVED', 'CANCELED'].includes(props.bug.status)));
+const canResolveManually = computed(() => Boolean(props.bug && !isAgentProcessing.value && !['RESOLVED', 'CANCELED'].includes(props.bug.status)));
+const canDeleteBug = computed(() => Boolean(props.bug && !isAgentProcessing.value));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
 const canManageAssignee = computed(() => props.currentUser?.role === 'ADMIN' && props.users.length > 0 && !props.isSubmitting);
 const qaStageSteps = computed(() => buildStageSteps(props.bug));
@@ -147,25 +147,30 @@ function buildStageSteps(bug: Bug | null) {
     },
     {
       label: 'Codex 修复',
-      state: bug?.status === 'PROCESSING' ? 'active' : runFailed ? 'failed' : runSuccess || bug?.qaStatus !== 'NOT_READY' ? 'done' : 'pending',
+      state: bug?.status === 'PROCESSING' ? 'active' : runFailed ? 'failed' : runSuccess || isDelivered(bug) ? 'done' : 'pending',
     },
     {
       label: '验证',
-      state: runFailed ? 'failed' : runSuccess || bug?.qaStatus !== 'NOT_READY' ? 'done' : 'pending',
+      state: runFailed ? 'failed' : runSuccess || isDelivered(bug) ? 'done' : 'pending',
     },
     {
       label: '预览部署',
-      state: bug?.previewUrl ? 'done' : bug?.qaStatus === 'PENDING_QA' ? 'active' : 'pending',
+      state: bug?.previewUrl ? 'done' : bug?.status === 'PENDING_QA' ? 'active' : 'pending',
     },
     {
       label: '等待验收',
-      state: bug?.qaStatus === 'PENDING_QA' ? 'active' : bug?.qaStatus === 'ACCEPTED' ? 'done' : bug?.qaStatus === 'REJECTED' ? 'failed' : 'pending',
+      state: bug?.status === 'PENDING_QA' ? 'active' : bug?.status === 'RESOLVED' ? 'done' : bug?.status === 'QA_REJECTED' ? 'failed' : 'pending',
     },
     {
       label: '自动合并',
-      state: bug?.qaStatus === 'ACCEPTED' || bug?.status === 'RESOLVED' ? 'done' : 'pending',
+      state: bug?.status === 'RESOLVED' ? 'done' : 'pending',
     },
   ];
+}
+
+
+function isDelivered(bug: Bug | null) {
+  return Boolean(bug && ['PENDING_QA', 'QA_REJECTED', 'RESOLVED'].includes(bug.status));
 }
 
 function stageClass(state: string) {
@@ -226,7 +231,6 @@ function openRunLogs(run: AgentRun) {
         <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-5">
           <div class="flex min-w-0 flex-wrap items-center gap-3">
             <StatusBadge :status="bug.status" />
-            <QaStatusBadge :status="bug.qaStatus" />
             <span class="min-w-0 truncate text-xs text-slate-500">{{ bug.id }}</span>
           </div>
           <h2 class="mt-3 break-words text-2xl text-slate-900 font-semibold leading-9">{{ bug.title }}</h2>
@@ -416,15 +420,14 @@ function openRunLogs(run: AgentRun) {
         <section class="min-w-0 rounded-lg border border-slate-200 p-5">
           <div class="flex items-center justify-between gap-3">
             <h3 class="text-base text-slate-900 font-semibold">测试验收</h3>
-            <QaStatusBadge :status="bug.qaStatus" />
           </div>
           <p v-if="bug.qaFeedback" class="mt-4 whitespace-pre-wrap break-words rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700 leading-6">
             {{ bug.qaFeedback }}
           </p>
-          <div v-if="bug.agentSummary && bug.qaStatus === 'REJECTED'" class="mt-4 whitespace-pre-wrap break-words rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800 leading-6">
+          <div v-if="bug.agentSummary && bug.status === 'QA_REJECTED'" class="mt-4 whitespace-pre-wrap break-words rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800 leading-6">
             {{ bug.agentSummary }}
           </div>
-          <div v-if="bug.qaStatus === 'PENDING_QA'" class="mt-4 grid gap-3">
+          <div v-if="bug.status === 'PENDING_QA'" class="mt-4 grid gap-3">
             <a
               v-if="bug.previewUrl"
               class="inline-flex items-center justify-center rounded-md bg-brand-600 px-4 py-2.5 text-sm text-white font-semibold hover:bg-brand-700"

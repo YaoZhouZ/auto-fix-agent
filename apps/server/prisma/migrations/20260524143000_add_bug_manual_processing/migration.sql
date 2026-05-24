@@ -1,0 +1,1 @@
+ALTER TABLE "Bug" ADD COLUMN "manualProcessing" BOOLEAN NOT NULL DEFAULT false;

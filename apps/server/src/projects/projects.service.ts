@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus, QaStatus } from '@prisma/client';
+import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateProjectVersionDto } from './dto/create-project-version.dto';
@@ -85,6 +85,7 @@ export class ProjectsService {
       where: {
         projectKey,
         status: BugStatus.PROCESSING,
+        manualProcessing: false,
       },
     });
 
@@ -271,15 +272,15 @@ export class ProjectsService {
     }
 
     if (status === 'PENDING_QA') {
-      return { qaStatus: QaStatus.PENDING_QA };
+      return { status: BugStatus.PENDING_QA };
     }
 
     if (status === 'QA_REJECTED') {
-      return { qaStatus: QaStatus.REJECTED };
+      return { status: BugStatus.QA_REJECTED };
     }
 
     if (status === 'RESOLVED') {
-      return { OR: [{ status: BugStatus.RESOLVED }, { qaStatus: QaStatus.ACCEPTED }] };
+      return { status: BugStatus.RESOLVED };
     }
 
     if (status === 'FAILED') {
@@ -294,9 +295,9 @@ export class ProjectsService {
       total: bugs.length,
       pendingFix: bugs.filter((bug) => bug.status === BugStatus.PENDING).length,
       processing: bugs.filter((bug) => bug.status === BugStatus.PROCESSING).length,
-      pendingQa: bugs.filter((bug) => bug.qaStatus === QaStatus.PENDING_QA).length,
-      rejected: bugs.filter((bug) => bug.qaStatus === QaStatus.REJECTED).length,
-      resolved: bugs.filter((bug) => bug.status === BugStatus.RESOLVED || bug.qaStatus === QaStatus.ACCEPTED).length,
+      pendingQa: bugs.filter((bug) => bug.status === BugStatus.PENDING_QA).length,
+      rejected: bugs.filter((bug) => bug.status === BugStatus.QA_REJECTED).length,
+      resolved: bugs.filter((bug) => bug.status === BugStatus.RESOLVED).length,
       failed: bugs.filter((bug) => bug.status === BugStatus.FAILED).length,
     };
   }

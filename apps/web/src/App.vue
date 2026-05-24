@@ -68,6 +68,7 @@ const isDashboardRoute = computed(() => route.name === 'dashboard');
           @failure-reason-change="bugWorkspace.setBugFailureReason"
           @navigate="bugWorkspace.navigateTo"
           @scope-change="bugWorkspace.setBugListScope"
+          @status-change="bugWorkspace.changeBugStatus"
           @version-change="bugWorkspace.setBugListVersion"
         />
 

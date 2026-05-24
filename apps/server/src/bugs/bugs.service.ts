@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Bug, BugFailureReason, BugStatus, Prisma, QaStatus, UserRole } from '@prisma/client';
+import { Bug, BugFailureReason, BugStatus, Prisma, UserRole } from '@prisma/client';
 import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -82,9 +82,9 @@ export class BugsService {
   async update(id: string, updateBugDto: UpdateBugDto, currentUser: AuthUser) {
     const bug = await this.findBugOrThrow(id);
 
-    if (bug.status !== BugStatus.PENDING && bug.status !== BugStatus.FAILED) {
+    if (!new Set<BugStatus>([BugStatus.PENDING, BugStatus.FAILED, BugStatus.QA_REJECTED]).has(bug.status)) {
       throw new BadRequestException(
-        `Bug ${id} can only be edited while PENDING or FAILED`,
+        `Bug ${id} can only be edited while PENDING, FAILED or QA_REJECTED`,
       );
     }
 
@@ -123,6 +123,26 @@ export class BugsService {
     });
   }
 
+  async updateStatus(id: string, status: BugStatus, currentUser: AuthUser) {
+    const bug = await this.findBugOrThrow(id);
+
+    if (bug.status === status) {
+      return this.findOne(id);
+    }
+
+    this.ensureStatusUpdatePermission(bug, currentUser);
+
+    if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
+      throw new BadRequestException('Agent 修复中的 Bug 不允许手动修改状态');
+    }
+
+    return this.prisma.bug.update({
+      where: { id },
+      data: this.buildManualStatusUpdate(status),
+      include: this.bugInclude(),
+    });
+  }
+
   async resolve(id: string) {
     const bug = await this.findBugOrThrow(id);
 
@@ -130,8 +150,8 @@ export class BugsService {
       return bug;
     }
 
-    if (bug.status === BugStatus.PROCESSING) {
-      throw new BadRequestException(`Bug ${id} cannot be resolved while PROCESSING`);
+    if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
+      throw new BadRequestException(`Bug ${id} cannot be resolved while AGENT PROCESSING`);
     }
 
     if (bug.status === BugStatus.CANCELED) {
@@ -140,7 +160,7 @@ export class BugsService {
 
     return this.prisma.bug.update({
       where: { id },
-      data: { status: BugStatus.RESOLVED },
+      data: { status: BugStatus.RESOLVED, manualProcessing: false },
       include: this.bugInclude(),
     });
   }
@@ -152,8 +172,8 @@ export class BugsService {
       return bug;
     }
 
-    if (bug.status === BugStatus.PROCESSING) {
-      throw new BadRequestException(`Bug ${id} cannot be canceled while PROCESSING`);
+    if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
+      throw new BadRequestException(`Bug ${id} cannot be canceled while AGENT PROCESSING`);
     }
 
     if (bug.status === BugStatus.RESOLVED) {
@@ -162,7 +182,7 @@ export class BugsService {
 
     return this.prisma.bug.update({
       where: { id },
-      data: { status: BugStatus.CANCELED },
+      data: { status: BugStatus.CANCELED, manualProcessing: false },
       include: this.bugInclude(),
     });
   }
@@ -170,7 +190,7 @@ export class BugsService {
   async acceptQa(id: string) {
     const bug = await this.findBugOrThrow(id);
 
-    if (bug.qaStatus !== QaStatus.PENDING_QA) {
+    if (bug.status !== BugStatus.PENDING_QA) {
       throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
     }
 
@@ -180,7 +200,7 @@ export class BugsService {
       where: { id },
       data: {
         status: BugStatus.RESOLVED,
-        qaStatus: QaStatus.ACCEPTED,
+        manualProcessing: false,
         qaFeedback: null,
       },
     });
@@ -191,15 +211,15 @@ export class BugsService {
   async rejectQa(id: string, rejectQaDto: RejectQaDto) {
     const bug = await this.findBugOrThrow(id);
 
-    if (bug.qaStatus !== QaStatus.PENDING_QA) {
+    if (bug.status !== BugStatus.PENDING_QA) {
       throw new BadRequestException(`Bug ${id} is not waiting for QA rejection`);
     }
 
     return this.prisma.bug.update({
       where: { id },
       data: {
-        status: BugStatus.FAILED,
-        qaStatus: QaStatus.REJECTED,
+        status: BugStatus.QA_REJECTED,
+        manualProcessing: false,
         qaFeedback: rejectQaDto.feedback,
         agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
         failureReason: BugFailureReason.QA_REJECTED,
@@ -233,14 +253,15 @@ export class BugsService {
   async manualHandoff(id: string, manualHandoffDto: ManualHandoffDto) {
     const bug = await this.findBugOrThrow(id);
 
-    if (bug.status === BugStatus.PROCESSING) {
-      throw new BadRequestException(`Bug ${id} cannot handoff while PROCESSING`);
+    if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
+      throw new BadRequestException(`Bug ${id} cannot handoff while AGENT PROCESSING`);
     }
 
     return this.prisma.bug.update({
       where: { id },
       data: {
         status: BugStatus.FAILED,
+        manualProcessing: false,
         failureReason: manualHandoffDto.reason,
         failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(manualHandoffDto.reason),
       },
@@ -251,8 +272,8 @@ export class BugsService {
   async remove(id: string) {
     const bug = await this.findBugOrThrow(id);
 
-    if (bug.status === BugStatus.PROCESSING) {
-      throw new BadRequestException(`Bug ${id} cannot be deleted while PROCESSING`);
+    if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
+      throw new BadRequestException(`Bug ${id} cannot be deleted while AGENT PROCESSING`);
     }
 
     await this.cleanupBugArtifacts(bug);
@@ -263,6 +284,15 @@ export class BugsService {
   }
 
 
+
+
+  private ensureStatusUpdatePermission(bug: Bug, currentUser: AuthUser) {
+    if (currentUser.role === UserRole.ADMIN || bug.assigneeId === currentUser.id) {
+      return;
+    }
+
+    throw new ForbiddenException('只有管理员或当前经办人可以修改 Bug 状态');
+  }
 
   private buildNextFixFocus(feedback: string) {
     const normalizedFeedback = feedback.trim();
@@ -312,7 +342,7 @@ export class BugsService {
 
     if (scope === 'PENDING_QA_ME') {
       where.reporterId = currentUser.id;
-      where.qaStatus = QaStatus.PENDING_QA;
+      where.status = BugStatus.PENDING_QA;
     }
 
     return where;
@@ -349,6 +379,17 @@ export class BugsService {
     }
 
     return '失败原因未识别，需要人工查看 Agent 日志。';
+  }
+
+  private buildManualStatusUpdate(status: BugStatus): Prisma.BugUpdateInput {
+    return {
+      status,
+      manualProcessing: status === BugStatus.PROCESSING,
+      ...(status === BugStatus.PENDING ? { failureReason: null, failureDetail: null } : {}),
+      ...(status === BugStatus.PROCESSING ? { failureReason: null, failureDetail: null } : {}),
+      ...(status === BugStatus.PENDING_QA ? { failureReason: null, failureDetail: null } : {}),
+      ...(status === BugStatus.RESOLVED ? { qaFeedback: null, failureReason: null, failureDetail: null } : {}),
+    };
   }
 
   private async ensureAssignableUser(assigneeId: string | null) {

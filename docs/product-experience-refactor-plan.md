@@ -161,7 +161,7 @@ pnpm build:web
 - 实现 `GET /api/bugs/:id/runs` 查询 AgentRun 历史记录。
 - 后端异步执行 Mock Runner，不阻塞 HTTP 请求。
 - Bug 状态从 `PENDING` 或 `FAILED` 进入 `PROCESSING`。
-- Mock 成功后更新为 `PR_READY` 并进入 `PENDING_QA`，该状态在 UI 层展示为等待验收。
+- Mock 成功后更新为 `PENDING_QA`，该状态在 UI 层展示为待验收。
 - Mock 失败后更新为 `FAILED`，并保存错误信息。
 - 前端详情页支持启动成功/失败 Mock Agent，并轮询展示执行日志。
 
@@ -216,12 +216,11 @@ pnpm build:web
 
 ## Phase 10 交付内容
 
-- 扩展 `Bug` 数据模型，增加 `branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaStatus`、`qaFeedback`。
-- 新增 `QaStatus` 枚举，支持 `NOT_READY`、`PENDING_QA`、`ACCEPTED`、`REJECTED`。
+- 扩展 `Bug` 数据模型，增加 `branchName`、`commitSha`、`reviewUrl`、`previewUrl`、`qaFeedback`。
 - Agent 修复成功后写入交付字段并进入 `PENDING_QA`，不再把 PR 链接等同于最终解决。
 - 后端新增 `POST /api/bugs/:id/qa/accept` 和 `POST /api/bugs/:id/qa/reject`。
-- 验收通过只允许从 `PENDING_QA` 进入 `RESOLVED/ACCEPTED`，验收不通过后保存反馈并回到可重试的 `FAILED/REJECTED`。
-- 前端详情页新增“交付信息”和“测试验收”区域，展示 QA 状态、Review 链接、验收链接和反馈。
+- 验收通过只允许从 `PENDING_QA` 进入 `RESOLVED`，验收不通过后保存反馈并进入可重试的 `QA_REJECTED`。
+- 前端详情页新增“交付信息”和“测试验收”区域，展示单一 Bug 状态、Review 链接、验收链接和反馈。
 
 ## Phase 10.1 交付内容
 
@@ -230,7 +229,7 @@ pnpm build:web
 - 后端新增 `POST /api/bugs/:id/cancel` 和 `DELETE /api/bugs/:id`，禁止删除 `PROCESSING`，删除时会级联删除运行记录并清理 `/tmp/autofix/{bugId}` 本地工作区。
 - 前端详情页默认只展示主按钮“开始自动修复”，默认调用真实 `CODEX` Runner。
 - 增加 `VITE_ENABLE_MOCK_AGENT=true` 调试开关，开启后才展示 Mock 成功/失败入口。
-- 列表页仅保留缺陷标题、状态、验收状态和创建时间，项目/分支信息留待后续项目管理关联后展示。
+- 列表页仅保留缺陷标题、单一状态和必要处理人信息，项目/分支信息留待项目上下文中展示。
 - 详情页操作区改为固定宽度操作面板，长链接和日志使用截断或滚动，避免按钮和长文本撑开布局。
 - 列表操作栏改为 SVG 图标按钮，避免文字按钮导致列宽不足和换行。
 - 新建 Bug 入口仅保留在 Bug 列表页顶部，避免 Header、侧边栏和列表重复出现入口。
@@ -246,7 +245,7 @@ pnpm build:web
 - 前端详情页在“交付信息”中展示 Agent 生成的 `previewUrl`，无链接时提示等待 Agent 生成验收链接。
 - 验收链接只能由 Agent 预览部署流程生成，不再支持人工填写或更新。
 - QA 验收不通过反馈会保存到 `qaFeedback`，再次触发 Agent 时会追加进 Prompt 的“上一轮测试反馈”。
-- 验收通过后 Bug 进入 `RESOLVED/ACCEPTED`，验收不通过后进入可重试的 `FAILED/REJECTED`。
+- 验收通过后 Bug 进入 `RESOLVED`，验收不通过后进入可重试的 `QA_REJECTED`。
 
 ## Phase 12 交付内容
 
@@ -276,11 +275,11 @@ pnpm build:web
 ## Phase 14.1 交付内容
 
 - 新增 `MergeDeliveryService`，在 QA 验收通过时执行最终 Git 交付。
-- `POST /api/bugs/:id/qa/accept` 会先合并 `branchName` 到 `targetBranch`，再更新为 `RESOLVED/ACCEPTED`。
+- `POST /api/bugs/:id/qa/accept` 会先合并 `branchName` 到 `targetBranch`，再更新为 `RESOLVED`。
 - 合并前执行 `git fetch origin`、切换目标分支并 `git pull --ff-only origin {targetBranch}`。
 - 合并成功后 push 目标分支，并尝试删除远端修复分支；删除失败会写入 AgentRun 日志但不回滚已合并结果。
 - 成功闭环后尽力清理 `/tmp/autofix/{bugId}` 工作区；清理失败只记录日志，不阻断验收通过。
-- 合并冲突、pull 失败或 push 失败时，不标记 `RESOLVED/ACCEPTED`，前端会展示失败原因供人工介入。
+- 合并冲突、pull 失败或 push 失败时，不标记 `RESOLVED`，前端会展示失败原因供人工介入。
 
 ## Phase 14.2 交付内容
 
@@ -309,7 +308,7 @@ pnpm build:web
 - 新增默认管理员初始化，首次启动无用户时创建 `admin / admin123456`。
 - 新增管理员用户 API：`GET /api/users`、`POST /api/users`，用于后续创建用户。
 - Bug 工作台接口已要求登录访问，SSE 事件订阅支持通过 token 鉴权。
-- 前端新增 Vue Router 路由表，提供 `#/login`、`#/bugs`、`#/bugs/new`、`#/bugs/:id`、`#/bugs/:id/edit`。
+- 前端新增 Vue Router 路由表，提供 `#/login`、`#/dashboard`、`#/bugs`、`#/bugs/new`、`#/bugs/:id`、`#/bugs/:id/edit`，登录成功后统一进入工作台。
 - 前端新增登录页、本地登录态保存、请求自动携带 Authorization、路由级登录保护、顶部当前用户展示和退出登录。
 
 ## PX-0.5 交付内容
@@ -333,6 +332,7 @@ pnpm build:web
 - 从项目/版本上下文提交新 Bug 时会自动带入所属项目和项目版本，避免测试人员重复选择。
 - 新建 Bug 支持设置经办人，并抽取公共用户头像组件，在 Header、列表、详情和版本看板保持一致展示。
 - 抽取全局 `BaseButton` 组件，核心业务页面主操作按钮统一通过 variant 切换样式，便于后续整体调整。
+- Bug 列表从表格改为三列看板布局，按“待办 / 处理中 / 完成”聚合状态展示卡片，并支持拖拽到业务泳道更新状态。待办列展示待处理、待验收、验收不通过和修复失败，其中投放块仅保留“待处理 / 待验收”；处理中支持人工拖入，并通过隐藏字段区分人工处理中与 Agent 处理中；拖拽时可投放列会变成高亮虚线投放区域，完成列拆分为“已解决 / 已取消”两个状态投放块，完成卡片也可拖回待办或处理中；拖拽改状态接口限制为管理员或当前经办人。
 
 ## PX-2 交付内容
 
@@ -422,6 +422,19 @@ server {
 - 返回 404：确认 `/tmp/autofix-previews/previews/{previewId}/index.html` 存在。
 - 静态资源路径错乱：优先检查平台生成的预览 base path 和 AI manifest 中的 `basePath` 是否与公开路径一致。
 - 页面仍是旧内容：刷新浏览器缓存，或确认当前 Bug 的新一轮 Agent 已清空并重新写入 `previewUrl`。
+
+## Bug 状态模型
+
+Bug 现在只保留一个主状态字段 `status`，不再维护独立 `qaStatus`，避免“处理状态”和“验收状态”重复表达。当前状态流为：
+
+- `PENDING`：待处理。
+- `PROCESSING`：修复中。
+- `manualProcessing` 为隐藏布尔字段：`true` 表示人工拖入处理中，允许用户继续拖拽流转；`false` 表示 Agent 正在执行，禁止用户手动改状态。
+- `PENDING_QA`：待验收。
+- `QA_REJECTED`：验收不通过，可再次触发修复。
+- `FAILED`：修复失败，需要查看失败原因或转人工。
+- `RESOLVED`：已完成。
+- `CANCELED`：已取消。
 
 ## 项目配置
 

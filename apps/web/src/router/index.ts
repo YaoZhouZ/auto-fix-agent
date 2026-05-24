@@ -95,15 +95,11 @@ router.beforeEach((to) => {
   const hasToken = isAuthTokenStored();
 
   if (to.meta.requiresAuth && !hasToken) {
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath || '/bugs' },
-    };
+    return { name: 'login' };
   }
 
   if (to.name === 'login' && hasToken) {
-    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/bugs';
-    return redirect;
+    return '/dashboard';
   }
 
   return true;

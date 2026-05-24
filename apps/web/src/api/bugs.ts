@@ -1,4 +1,4 @@
-import type { AgentRun, Bug, BugFailureReason, BugListScope, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
+import type { AgentRun, Bug, BugFailureReason, BugListScope, BugStatus, CreateBugPayload, StartAgentPayload, UpdateBugPayload } from '../types/bugs';
 import { request } from './http';
 
 export function listBugs(
@@ -44,6 +44,14 @@ export function updateBug(id: string, payload: UpdateBugPayload) {
 export function cancelBug(id: string) {
   return request<Bug>(`/bugs/${id}/cancel`, {
     method: 'POST',
+  });
+}
+
+
+export function updateBugStatus(id: string, status: BugStatus) {
+  return request<Bug>(`/bugs/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
   });
 }
 

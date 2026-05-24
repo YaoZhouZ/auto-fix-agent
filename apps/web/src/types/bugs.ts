@@ -6,13 +6,13 @@ export type BugFailureReason = 'CODEX_TIMEOUT' | 'MERGE_CONFLICT' | 'BUILD_FAILE
 export type BugStatus =
   | 'PENDING'
   | 'PROCESSING'
-  | 'PR_READY'
+  | 'PENDING_QA'
+  | 'QA_REJECTED'
   | 'FAILED'
   | 'RESOLVED'
   | 'CANCELED';
 
 export type AgentRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELED';
-export type QaStatus = 'NOT_READY' | 'PENDING_QA' | 'ACCEPTED' | 'REJECTED';
 export type BugListScope = 'ALL' | 'REPORTED_BY_ME' | 'ASSIGNED_TO_ME' | 'PENDING_QA_ME';
 
 export type AgentRun = {
@@ -45,6 +45,7 @@ export type Bug = {
   repoUrl?: string;
   targetBranch: string;
   status: BugStatus;
+  manualProcessing: boolean;
   retryCount: number;
   maxRetries: number;
   prUrl: string | null;
@@ -52,7 +53,6 @@ export type Bug = {
   commitSha: string | null;
   reviewUrl: string | null;
   previewUrl: string | null;
-  qaStatus: QaStatus;
   qaFeedback: string | null;
   agentSummary: string | null;
   reporterId: string | null;
