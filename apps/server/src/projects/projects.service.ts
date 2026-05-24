@@ -23,10 +23,11 @@ export type ProjectVersionView = {
   updatedAt: Date | null;
 };
 
-export type ProjectView = Omit<ProjectConfig, 'description'> & {
+export type ProjectView = Omit<ProjectConfig, 'description' | 'defaultEnvironment'> & {
   id: string | null;
   name: string;
   description: string | null;
+  defaultEnvironment: string | null;
   enabled: boolean;
   source: ProjectSource;
   createdAt: Date | null;
@@ -120,6 +121,7 @@ export class ProjectsService {
           description: updateProjectDto.description ?? undefined,
           repoUrl: updateProjectDto.repoUrl || configProject.repoUrl,
           defaultBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
+          defaultEnvironment: updateProjectDto.defaultEnvironment ?? configProject.defaultEnvironment,
           validationCommands: updateProjectDto.validationCommands ?? configProject.validationCommands,
           previewConfig: updateProjectDto.previewConfig ?? configProject.preview,
           enabled: updateProjectDto.enabled ?? true,
@@ -441,6 +443,7 @@ export class ProjectsService {
       description: createProjectDto.description?.trim() || null,
       repoUrl: createProjectDto.repoUrl.trim(),
       defaultBranch: createProjectDto.defaultBranch?.trim() || 'main',
+      defaultEnvironment: createProjectDto.defaultEnvironment?.trim() || null,
       validationCommands: this.normalizeValidationCommands(createProjectDto.validationCommands),
       previewConfig: this.toJsonOrNull(createProjectDto.previewConfig),
       enabled: createProjectDto.enabled ?? true,
@@ -453,6 +456,7 @@ export class ProjectsService {
       ...(updateProjectDto.description !== undefined ? { description: updateProjectDto.description?.trim() || null } : {}),
       ...(updateProjectDto.repoUrl !== undefined ? { repoUrl: updateProjectDto.repoUrl.trim() } : {}),
       ...(updateProjectDto.defaultBranch !== undefined ? { defaultBranch: updateProjectDto.defaultBranch.trim() } : {}),
+      ...(updateProjectDto.defaultEnvironment !== undefined ? { defaultEnvironment: updateProjectDto.defaultEnvironment?.trim() || null } : {}),
       ...(updateProjectDto.validationCommands !== undefined ? { validationCommands: this.normalizeValidationCommands(updateProjectDto.validationCommands) } : {}),
       ...(updateProjectDto.previewConfig !== undefined ? { previewConfig: this.toJsonOrNull(updateProjectDto.previewConfig) } : {}),
       ...(updateProjectDto.enabled !== undefined ? { enabled: updateProjectDto.enabled } : {}),
@@ -475,6 +479,7 @@ export class ProjectsService {
       description: project.description,
       repoUrl: project.repoUrl,
       defaultBranch: project.defaultBranch,
+      defaultEnvironment: project.defaultEnvironment,
       validationCommands: this.readStringArray(project.validationCommands),
       preview: this.readPreviewConfig(project.previewConfig),
       enabled: project.enabled,
@@ -492,6 +497,7 @@ export class ProjectsService {
       description: project.description || null,
       repoUrl: project.repoUrl,
       defaultBranch: project.defaultBranch,
+      defaultEnvironment: project.defaultEnvironment || null,
       validationCommands: project.validationCommands || [],
       preview: project.preview,
       enabled: project.enabled ?? true,

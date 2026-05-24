@@ -159,6 +159,10 @@ function navigateTo(path: string) {
           <dt class="text-xs text-slate-500 font-medium">默认分支</dt>
           <dd class="mt-1 font-mono text-sm text-slate-900 font-semibold">{{ project.defaultBranch }}</dd>
         </div>
+        <div class="rounded-lg bg-slate-50 p-4 md:col-span-2">
+          <dt class="text-xs text-slate-500 font-medium">默认环境说明</dt>
+          <dd class="mt-1 whitespace-pre-wrap text-sm text-slate-900 font-semibold">{{ project.defaultEnvironment || '未配置' }}</dd>
+        </div>
       </dl>
 
       <section class="rounded-lg border border-slate-200 p-5">

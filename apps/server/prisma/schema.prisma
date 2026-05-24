@@ -123,6 +123,7 @@ model Project {
   description        String?
   repoUrl            String
   defaultBranch      String   @default("main")
+  defaultEnvironment String?
   validationCommands Json
   previewConfig      Json?
   enabled            Boolean  @default(true)

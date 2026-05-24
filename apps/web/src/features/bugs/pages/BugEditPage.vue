@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import BugForm from '../components/BugForm.vue';
+import type { AuthUser } from '../../../types/auth';
 import type { CreateBugPayload } from '../../../types/bugs';
 import type { Project, ProjectVersion } from '../../../types/projects';
 
 defineProps<{
   form: CreateBugPayload;
+  currentUser: AuthUser | null;
   isLoading: boolean;
   isSubmitting: boolean;
   projects: Project[];
@@ -40,6 +42,7 @@ const emit = defineEmits<{
     <BugForm
       v-else
       :form="form"
+      :current-user="currentUser"
       :is-submitting="isSubmitting"
       :projects="projects"
       :project-versions="projectVersions"

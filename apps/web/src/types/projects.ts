@@ -23,6 +23,7 @@ export type Project = {
   description: string | null;
   repoUrl: string;
   defaultBranch: string;
+  defaultEnvironment: string | null;
   validationCommands: string[];
   preview?: PreviewConfig;
   enabled: boolean;
@@ -37,6 +38,7 @@ export type ProjectPayload = {
   description?: string;
   repoUrl: string;
   defaultBranch: string;
+  defaultEnvironment: string | null;
   validationCommands: string[];
   previewConfig?: PreviewConfig | null;
   enabled: boolean;

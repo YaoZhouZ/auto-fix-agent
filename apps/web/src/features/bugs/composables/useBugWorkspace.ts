@@ -394,6 +394,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   async function loadProjectOptions() {
     try {
       projects.value = await listEnabledProjects();
+      const selectedProject = projects.value.find((project) => project.projectKey === form.projectKey);
+      if (selectedProject) {
+        applyProjectDefaults(selectedProject, false);
+      }
       if (form.projectKey) {
         await loadProjectVersions(form.projectKey);
       }
@@ -411,14 +415,23 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
+
+  function applyProjectDefaults(project: Project, overwriteEnvironment: boolean) {
+    form.repoUrl = project.repoUrl;
+    form.targetBranch = project.defaultBranch;
+
+    if (project.defaultEnvironment && (overwriteEnvironment || !form.environment.trim())) {
+      form.environment = project.defaultEnvironment;
+    }
+  }
+
   async function changeBugProject(projectKey: string) {
     const project = projects.value.find((item) => item.projectKey === projectKey);
     form.projectKey = projectKey;
     form.projectVersionId = null;
 
     if (project) {
-      form.repoUrl = project.repoUrl;
-      form.targetBranch = project.defaultBranch;
+      applyProjectDefaults(project, true);
     }
 
     await loadProjectVersions(projectKey);

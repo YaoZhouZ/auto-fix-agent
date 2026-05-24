@@ -20,6 +20,11 @@ export class UpdateProjectDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
+  defaultEnvironment?: string;
+
+  @IsOptional()
+  @IsString()
   @MinLength(1)
   defaultBranch?: string;
 

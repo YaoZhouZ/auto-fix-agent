@@ -18,6 +18,7 @@ const form = reactive<ProjectPayload & { projectKey: string }>({
   name: '',
   description: '',
   repoUrl: '',
+  defaultEnvironment: '',
   defaultBranch: 'main',
   validationCommands: [],
   previewConfig: null,
@@ -48,6 +49,7 @@ async function loadProject() {
     form.name = project.name;
     form.description = project.description || '';
     form.repoUrl = project.repoUrl;
+    form.defaultEnvironment = project.defaultEnvironment || '';
     form.defaultBranch = project.defaultBranch;
     form.validationCommands = [...project.validationCommands];
     form.previewConfig = project.preview || null;
@@ -83,6 +85,7 @@ function buildPayload(): ProjectPayload {
     name: form.name,
     description: form.description,
     repoUrl: form.repoUrl,
+    defaultEnvironment: form.defaultEnvironment,
     defaultBranch: form.defaultBranch || 'main',
     validationCommands: validationCommandsText.value
       .split('\n')

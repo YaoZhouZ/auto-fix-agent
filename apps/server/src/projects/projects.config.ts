@@ -22,6 +22,7 @@ export type ProjectConfig = {
   description?: string;
   repoUrl: string;
   defaultBranch: string;
+  defaultEnvironment?: string;
   validationCommands: string[];
   preview?: PreviewConfig;
   enabled?: boolean;
