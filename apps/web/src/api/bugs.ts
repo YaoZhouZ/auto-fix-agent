@@ -82,13 +82,6 @@ export function assignBug(id: string, assigneeId: string | null) {
   });
 }
 
-export function updatePreviewUrl(id: string, previewUrl: string) {
-  return request<Bug>(`/bugs/${id}/preview-url`, {
-    method: 'PATCH',
-    body: JSON.stringify({ previewUrl }),
-  });
-}
-
 
 export function handoffBug(id: string, reason: BugFailureReason, detail?: string) {
   return request<Bug>(`/bugs/${id}/manual-handoff`, {

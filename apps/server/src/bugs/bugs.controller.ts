@@ -12,7 +12,6 @@ import { ListBugsQueryDto } from './dto/list-bugs-query.dto';
 import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
-import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
 @UseGuards(AuthGuard)
 @Controller('bugs')
@@ -94,11 +93,6 @@ export class BugsController {
   @Post(':id/manual-handoff')
   manualHandoff(@Param('id') id: string, @Body() manualHandoffDto: ManualHandoffDto) {
     return this.bugsService.manualHandoff(id, manualHandoffDto);
-  }
-
-  @Patch(':id/preview-url')
-  updatePreviewUrl(@Param('id') id: string, @Body() updatePreviewUrlDto: UpdatePreviewUrlDto) {
-    return this.bugsService.updatePreviewUrl(id, updatePreviewUrlDto);
   }
 
   @Post(':id/cancel')

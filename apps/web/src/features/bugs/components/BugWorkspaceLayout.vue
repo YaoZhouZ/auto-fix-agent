@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { AuthUser, UserRole } from '../../../types/auth';
-import type { Project } from '../../../types/projects';
 
 const props = defineProps<{
-  currentView: 'list' | 'create' | 'detail' | 'edit' | 'projects';
+  currentView: 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
   currentUser: AuthUser | null;
-  projects: Project[];
 }>();
 
 const emit = defineEmits<{
@@ -88,37 +86,56 @@ function getCachedAvatarColor(username: string) {
 
 <template>
   <div class="min-h-screen bg-slate-100 text-slate-900">
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
-      <div class="mx-auto flex max-w-7xl items-center px-6 py-4">
-        <div class="flex items-center gap-3">
-          <div class="h-9 w-9 flex items-center justify-center rounded-lg bg-brand-600 text-sm text-white font-semibold">
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/75">
+      <div class="mx-auto flex h-12 max-w-7xl items-center gap-5 px-6">
+        <div class="flex shrink-0 items-center gap-2.5">
+          <div class="h-7 w-7 flex items-center justify-center rounded-md bg-slate-900 text-[11px] text-white font-semibold tracking-tight">
             AF
           </div>
-          <div>
-            <p class="text-base text-slate-900 font-semibold leading-5">AutoFix Agent</p>
-            <p class="text-xs text-slate-500">自动化缺陷修复平台</p>
-          </div>
+          <p class="text-sm text-slate-900 font-semibold tracking-tight">AutoFix Agent</p>
         </div>
+
+        <nav class="flex items-center gap-1 rounded-lg bg-slate-100/80 p-0.5">
+          <button
+            :class="[
+              'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              currentView === 'dashboard' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800',
+            ]"
+            type="button"
+            @click="emit('navigate', '/dashboard')"
+          >
+            工作台
+          </button>
+          <button
+            :class="[
+              'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              currentView === 'projects' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800',
+            ]"
+            type="button"
+            @click="emit('navigate', '/projects')"
+          >
+            项目
+          </button>
+        </nav>
 
         <div v-if="currentUser" ref="userMenuRef" class="relative ml-auto">
           <button
-            class="flex items-center gap-3 rounded-full px-2 py-1.5 transition hover:bg-slate-100 focus:outline-none focus:ring-3 focus:ring-brand-100"
+            class="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-slate-100 focus:outline-none focus:ring-3 focus:ring-brand-100"
             type="button"
             :aria-expanded="isUserMenuOpen"
             aria-haspopup="menu"
             @click.stop="toggleUserMenu"
           >
             <span
-              class="h-9 w-9 flex items-center justify-center rounded-full text-sm text-white font-semibold shadow-sm ring-2 ring-white"
+              class="h-7 w-7 flex items-center justify-center rounded-full text-xs text-white font-semibold shadow-sm ring-2 ring-white"
               :style="{ backgroundColor: avatarColor }"
             >
               {{ avatarText }}
             </span>
             <span class="hidden text-left md:block">
-              <span class="block text-sm text-slate-900 font-medium leading-5">{{ currentUser.displayName }}</span>
-              <span class="block text-xs text-slate-500 leading-4">{{ roleText[currentUser.role] }}</span>
+              <span class="block max-w-28 truncate text-xs text-slate-700 font-medium leading-4">{{ currentUser.displayName }}</span>
             </span>
-            <svg :class="['h-4 w-4 text-slate-400 transition', isUserMenuOpen ? 'rotate-180' : '']" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <svg :class="['h-3.5 w-3.5 text-slate-400 transition', isUserMenuOpen ? 'rotate-180' : '']" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
             </svg>
           </button>
@@ -167,54 +184,8 @@ function getCachedAvatarColor(username: string) {
       </div>
     </header>
 
-    <div class="mx-auto grid max-w-7xl grid-cols-[220px_minmax(0,1fr)] gap-6 px-6 py-6 max-lg:grid-cols-1">
-      <aside class="h-fit rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-        <nav class="grid gap-1">
-          <button
-            :class="[
-              'rounded-md px-3 py-2 text-left text-sm font-medium',
-              currentView !== 'projects' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
-            ]"
-            type="button"
-            @click="emit('navigate', '/bugs')"
-          >
-            Bug 工作台
-          </button>
-          <button
-            class="rounded-md px-3 py-2 text-left text-sm text-slate-600 font-medium hover:bg-slate-50"
-            type="button"
-            @click="emit('navigate', '/bugs?scope=PENDING_QA_ME')"
-          >
-            我的待验收
-          </button>
-          <button
-            :class="[
-              'rounded-md px-3 py-2 text-left text-sm font-medium',
-              currentView === 'projects' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
-            ]"
-            type="button"
-            @click="emit('navigate', '/projects')"
-          >
-            项目管理
-          </button>
-          <div v-if="projects.length" class="mt-3 border-t border-slate-100 pt-3">
-            <p class="px-3 pb-2 text-xs text-slate-400 font-semibold uppercase tracking-wide">项目看板</p>
-            <button
-              v-for="project in projects.slice(0, 8)"
-              :key="project.projectKey"
-              class="w-full truncate rounded-md px-3 py-2 text-left text-xs text-slate-600 font-medium hover:bg-slate-50 hover:text-brand-700"
-              type="button"
-              @click="emit('navigate', `/projects/${project.projectKey}`)"
-            >
-              {{ project.name }}
-            </button>
-          </div>
-        </nav>
-      </aside>
-
-      <main class="min-w-0">
-        <slot />
-      </main>
-    </div>
+    <main class="mx-auto max-w-7xl px-6 py-5">
+      <slot />
+    </main>
   </div>
 </template>

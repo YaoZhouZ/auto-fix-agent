@@ -5,6 +5,7 @@ import BugCreatePage from '../features/bugs/pages/BugCreatePage.vue';
 import BugDetailPage from '../features/bugs/pages/BugDetailPage.vue';
 import BugEditPage from '../features/bugs/pages/BugEditPage.vue';
 import BugListPage from '../features/bugs/pages/BugListPage.vue';
+import DashboardPage from '../features/dashboard/pages/DashboardPage.vue';
 import ProjectDetailPage from '../features/projects/pages/ProjectDetailPage.vue';
 import ProjectFormPage from '../features/projects/pages/ProjectFormPage.vue';
 import ProjectListPage from '../features/projects/pages/ProjectListPage.vue';
@@ -15,13 +16,19 @@ export const router = createRouter({
   routes: [
     {
       path: '/',
-      redirect: '/bugs',
+      redirect: '/dashboard',
     },
     {
       path: '/login',
       name: 'login',
       component: LoginPage,
       meta: { public: true },
+    },
+    {
+      path: '/dashboard',
+      name: 'dashboard',
+      component: DashboardPage,
+      meta: { requiresAuth: true },
     },
     {
       path: '/bugs',
@@ -79,7 +86,7 @@ export const router = createRouter({
     },
     {
       path: '/:pathMatch(.*)*',
-      redirect: '/bugs',
+      redirect: '/dashboard',
     },
   ],
 });

@@ -13,7 +13,6 @@ import { BugFailureReasonFilter, BugListScope } from './dto/list-bugs-query.dto'
 import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
-import { UpdatePreviewUrlDto } from './dto/update-preview-url.dto';
 
 @Injectable()
 export class BugsService {
@@ -234,20 +233,6 @@ export class BugsService {
         failureReason: manualHandoffDto.reason,
         failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(manualHandoffDto.reason),
       },
-      include: this.bugInclude(),
-    });
-  }
-
-  async updatePreviewUrl(id: string, updatePreviewUrlDto: UpdatePreviewUrlDto) {
-    const bug = await this.findBugOrThrow(id);
-
-    if (bug.status === BugStatus.PROCESSING || bug.status === BugStatus.CANCELED) {
-      throw new BadRequestException(`Bug ${id} cannot update preview url while ${bug.status}`);
-    }
-
-    return this.prisma.bug.update({
-      where: { id },
-      data: { previewUrl: updatePreviewUrlDto.previewUrl },
       include: this.bugInclude(),
     });
   }

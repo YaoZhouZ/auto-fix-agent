@@ -35,8 +35,8 @@ export class PreviewDeploymentService {
     const preview = input.preview;
     const logs: string[] = [];
 
-    if (!preview || preview.provider === 'MANUAL') {
-      return { skipped: true, logs: ['预览部署配置为 MANUAL，等待人工填写验收链接'] };
+    if (!preview) {
+      return { skipped: true, logs: ['项目未启用预览部署，无法自动生成验收链接'] };
     }
 
     if (preview.provider === 'STATIC_NGINX') {
@@ -51,21 +51,21 @@ export class PreviewDeploymentService {
   }
 
   async cleanup(previewUrl: string | null | undefined, preview?: PreviewConfig) {
-    if (!previewUrl || !preview || !this.isStaticProvider(preview) || !preview.deployRoot || !preview.publicBaseUrl) {
+    if (!previewUrl || !preview || !this.isStaticProvider(preview)) {
       return;
     }
 
-    const publicBaseUrl = preview.publicBaseUrl.replace(/\/$/, '');
-    if (!previewUrl.startsWith(`${publicBaseUrl}/`)) {
+    const previewTarget = this.resolvePreviewTarget();
+    if (!previewUrl.startsWith(`${previewTarget.publicBaseUrl}/`)) {
       return;
     }
 
-    const previewId = previewUrl.slice(publicBaseUrl.length + 1).split('/').filter(Boolean)[0];
+    const previewId = previewUrl.slice(previewTarget.publicBaseUrl.length + 1).split('/').filter(Boolean)[0];
     if (!previewId || previewId.includes('..') || previewId.includes('/')) {
       return;
     }
 
-    await rm(join(preview.deployRoot, previewId), { recursive: true, force: true });
+    await rm(join(previewTarget.deployRoot, previewId), { recursive: true, force: true });
   }
 
   private async deployStaticNginx(input: PreviewDeployInput, preview: PreviewConfig, logs: string[]) {
@@ -75,10 +75,9 @@ export class PreviewDeploymentService {
     const variables = this.buildVariables(input, previewId);
     const buildCommand = this.renderTemplate(preview.buildCommand, variables);
     const distDir = this.renderTemplate(preview.distDir, variables);
-    const deployRoot = this.renderTemplate(preview.deployRoot, variables);
-    const publicBaseUrl = this.renderTemplate(preview.publicBaseUrl, variables).replace(/\/$/, '');
+    const previewTarget = this.resolvePreviewTarget();
     const sourcePath = this.resolveWorkspacePath(input.workspacePath, distDir);
-    const targetPath = join(deployRoot, previewId);
+    const targetPath = join(previewTarget.deployRoot, previewId);
 
     logs.push(`开始构建静态预览：${buildCommand}`);
     const buildResult = await runShellCommand(buildCommand, { cwd: input.workspacePath });
@@ -95,19 +94,17 @@ export class PreviewDeploymentService {
     return {
       skipped: false,
       previewId,
-      previewUrl: `${publicBaseUrl}/${previewId}/`,
+      previewUrl: `${previewTarget.publicBaseUrl}/${previewId}/`,
       logs,
     } satisfies PreviewDeployResult;
   }
 
   private async deployAiStatic(input: PreviewDeployInput, preview: PreviewConfig, logs: string[]) {
-    this.assertAiStaticConfig(preview);
+    this.assertAiStaticConfig();
 
     const previewId = this.buildPreviewId(input.bugId, input.runId);
-    const variables = this.buildVariables(input, previewId);
-    const deployRoot = this.renderTemplate(preview.deployRoot, variables);
-    const publicBaseUrl = this.renderTemplate(preview.publicBaseUrl, variables).replace(/\/$/, '');
-    const basePath = this.renderTemplate(preview.basePath ?? '/previews/{previewId}/', variables);
+    const previewTarget = this.resolvePreviewTarget();
+    const basePath = this.buildPreviewBasePath(previewId);
 
     logs.push(`开始 AI 静态预览适配：previewId=${previewId}, basePath=${basePath}`);
     const adapterResult = await this.previewAdapter.adapt({
@@ -136,7 +133,7 @@ export class PreviewDeploymentService {
     }
 
     const sourcePath = this.resolveWorkspacePath(input.workspacePath, manifest.artifactDir);
-    const targetPath = join(deployRoot, previewId);
+    const targetPath = join(previewTarget.deployRoot, previewId);
 
     await this.assertPublishableArtifact(input.workspacePath, sourcePath);
     await this.publishArtifact(sourcePath, targetPath, logs);
@@ -144,7 +141,7 @@ export class PreviewDeploymentService {
     return {
       skipped: false,
       previewId,
-      previewUrl: `${publicBaseUrl}/${previewId}/`,
+      previewUrl: `${previewTarget.publicBaseUrl}/${previewId}/`,
       logs,
     } satisfies PreviewDeployResult;
   }
@@ -185,23 +182,33 @@ export class PreviewDeploymentService {
   private assertStaticConfig(preview: PreviewConfig): asserts preview is PreviewConfig & {
     buildCommand: string;
     distDir: string;
-    deployRoot: string;
-    publicBaseUrl: string;
   } {
-    const missingFields = ['buildCommand', 'distDir', 'deployRoot', 'publicBaseUrl'].filter((field) => !preview[field as keyof PreviewConfig]);
+    const missingFields = ['buildCommand', 'distDir'].filter((field) => !preview[field as keyof PreviewConfig]);
     if (missingFields.length > 0) {
       throw new Error(`STATIC_NGINX 预览配置缺少字段：${missingFields.join(', ')}`);
     }
   }
 
-  private assertAiStaticConfig(preview: PreviewConfig): asserts preview is PreviewConfig & {
-    deployRoot: string;
-    publicBaseUrl: string;
-  } {
-    const missingFields = ['deployRoot', 'publicBaseUrl'].filter((field) => !preview[field as keyof PreviewConfig]);
-    if (missingFields.length > 0) {
-      throw new Error(`AI_STATIC 预览配置缺少字段：${missingFields.join(', ')}`);
-    }
+  private assertAiStaticConfig() {
+    this.resolvePreviewTarget();
+  }
+
+  private resolvePreviewTarget() {
+    const previewRoot = resolve(process.env.AUTOFIX_PREVIEW_ROOT || '/tmp/autofix-previews');
+    const deployRoot = resolve(previewRoot, 'previews');
+    const publicBaseUrl = (process.env.AUTOFIX_PREVIEW_PUBLIC_BASE_URL || this.defaultPublicBaseUrl()).replace(/\/$/, '');
+
+    return { deployRoot, publicBaseUrl };
+  }
+
+  private defaultPublicBaseUrl() {
+    const host = process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
+    const port = process.env.AUTOFIX_PREVIEW_PORT || '8080';
+    return `http://${host}:${port}/previews`;
+  }
+
+  private buildPreviewBasePath(previewId: string) {
+    return `/previews/${previewId}/`;
   }
 
   private buildPreviewId(bugId: string, runId: string) {

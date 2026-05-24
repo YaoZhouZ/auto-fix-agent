@@ -175,8 +175,8 @@ pnpm build:web
 
 ## Phase 6 交付内容
 
-- 增加 `apps/server/config/projects.json` 项目配置文件。
-- 增加项目配置服务，支持按 `projectKey` 读取仓库、默认分支和验证命令。
+- 增加早期项目配置服务，支持按 `projectKey` 读取仓库、默认分支和验证命令。
+- 当前版本已改为从数据库维护项目配置，不再读取本地配置文件。
 - Agent 启动时创建 `/tmp/autofix/{bugId}/{runId}/repo` 隔离工作区。
 - 执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`。
 - 将实际仓库工作区路径保存到 `AgentRun.workspacePath`。
@@ -243,28 +243,27 @@ pnpm build:web
 
 ## Phase 11 交付内容
 
-- 后端新增 `PATCH /api/bugs/:id/preview-url`，支持手动填写或更新测试验收链接。
-- 前端详情页在“交付信息”中展示 `previewUrl`，无链接时显示“等待填写验收链接”。
-- 前端详情页支持手动保存/更新验收链接，测试可直接打开链接验收。
+- 前端详情页在“交付信息”中展示 Agent 生成的 `previewUrl`，无链接时提示等待 Agent 生成验收链接。
+- 验收链接只能由 Agent 预览部署流程生成，不再支持人工填写或更新。
 - QA 验收不通过反馈会保存到 `qaFeedback`，再次触发 Agent 时会追加进 Prompt 的“上一轮测试反馈”。
 - 验收通过后 Bug 进入 `RESOLVED/ACCEPTED`，验收不通过后进入可重试的 `FAILED/REJECTED`。
 
 ## Phase 12 交付内容
 
-- 扩展项目配置 `preview`，支持 `MANUAL` 与 `STATIC_NGINX` 两种预览模式。
+- 扩展项目配置 `preview`，支持静态预览部署模式。
 - 新增 `PreviewDeploymentService`，支持构建命令变量替换、静态产物校验、复制到独立预览目录并生成 `previewUrl`。
-- Codex 修复验证和分支交付成功后，会自动尝试静态预览部署；部署失败时不阻塞交付，可继续人工补填验收链接。
+- Codex 修复验证和分支交付成功后，会自动尝试静态预览部署；部署失败时不阻塞交付，但不会生成验收链接。
 - 删除 Bug 时会根据项目预览配置清理对应静态预览目录，并继续清理 `/tmp/autofix/{bugId}` 工作区。
-- `apps/server/config/projects.json` 增加 `static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
+- 静态预览部署位置由后端环境变量控制，默认部署到 `/tmp/autofix-previews/previews`。
 
 ## Phase 13 交付内容
 
-- 扩展 `PreviewConfig`，新增 `AI_STATIC` 预览 provider 与 `buildCommandHint`、`basePath`、`artifactCandidates`、`allowModifyBuildConfig` 配置。
+- 扩展 `PreviewConfig`，新增 `AI_STATIC` 预览 provider 与 `buildCommandHint`、`artifactCandidates`、`allowModifyBuildConfig` 配置；资源基础路径由平台自动生成。
 - 新增 `PreviewAdapterService`，通过独立 Prompt 调用 Codex CLI 只做预览适配，并要求输出 `.autofix-preview-manifest.json`。
-- `PreviewDeploymentService` 支持解析 AI manifest，校验 `artifactDir` 位于 workspace 内且包含 `index.html`，再复制到受控 `deployRoot`。
+- `PreviewDeploymentService` 支持解析 AI manifest，校验 `artifactDir` 位于 workspace 内且包含 `index.html`，再复制到后端受控预览目录。
 - 新一轮 Agent 启动会清空旧 `previewUrl`，避免测试误点上一轮验收链接。
 - 删除 Bug 时 `STATIC_NGINX` 与 `AI_STATIC` 都会根据 `previewUrl` 清理对应预览目录。
-- `apps/server/config/projects.json` 增加 `ai-static-preview-demo` 示例配置，默认部署到 `/tmp/autofix-previews/previews`。
+- AI 静态预览同样使用后端受控预览目录，项目只维护构建提示和产物候选目录。
 
 ## Phase 14 交付内容
 
@@ -326,7 +325,7 @@ pnpm build:web
 
 - 新增 `Project` 数据模型，维护 `projectKey`、项目名称、仓库地址、默认分支、验证命令、预览配置和启用状态。
 - 新增项目管理 API：`GET /api/projects`、`GET /api/projects/enabled`、`GET /api/projects/:projectKey`、`POST /api/projects`、`PATCH /api/projects/:projectKey`。
-- 项目运行时配置改为数据库优先，未迁移的项目继续使用 `apps/server/config/projects.json` 兜底。
+- 项目运行时配置统一从数据库读取，不再读取本地项目配置文件。
 - 禁用项目不允许继续提交新 Bug，避免 Agent 使用已下线项目配置。
 - 前端新增 `#/projects`、`#/projects/new`、`#/projects/:projectKey`、`#/projects/:projectKey/edit` 项目管理页面。
 - Bug 表单支持从启用项目中选择项目，并自动带出仓库地址和默认分支，目标分支仍允许手动调整。
@@ -415,19 +414,26 @@ server {
 
 常见失败排查：
 
-- 链接无法连接：确认 `pnpm preview:server` 或 Nginx 已启动，并监听 `publicBaseUrl` 对应端口。
+- 链接无法连接：确认 `pnpm preview:server` 或 Nginx 已启动，并与 `AUTOFIX_PREVIEW_PUBLIC_BASE_URL` 或 `AUTOFIX_PREVIEW_HOST/PORT` 对应。
 - 返回 404：确认 `/tmp/autofix-previews/previews/{previewId}/index.html` 存在。
-- 静态资源路径错乱：优先检查项目 `preview.basePath` 和 AI manifest 中的 `basePath` 是否与公开路径一致。
+- 静态资源路径错乱：优先检查平台生成的预览 base path 和 AI manifest 中的 `basePath` 是否与公开路径一致。
 - 页面仍是旧内容：刷新浏览器缓存，或确认当前 Bug 的新一轮 Agent 已清空并重新写入 `previewUrl`。
 
 ## 项目配置
 
-后端从 `apps/server/config/projects.json` 读取项目配置。每个配置项包含：
+项目配置统一维护在数据库中，可通过前端“项目”页面或项目管理 API 创建和编辑。每个项目包含：
 
 - `projectKey`：项目标识。
-- `repoUrl`：默认仓库地址，可为空；为空时使用 Bug 提交时的 `repoUrl`。
+- `repoUrl`：仓库地址，Agent 会基于该地址创建修复工作区。
 - `defaultBranch`：默认目标分支。
 - `validationCommands`：Codex 修复后执行的验证命令列表。
+- `previewConfig`：项目级预览构建配置，只允许维护构建命令、产物目录、AI 构建提示和候选产物目录；资源基础路径由平台自动生成。
+- `enabled`：是否允许继续提交新 Bug。
+
+预览部署根目录和访问基础地址由后端环境变量控制，项目用户不能指定服务器部署位置：
+
+- `AUTOFIX_PREVIEW_ROOT`：预览文件根目录，实际产物发布到 `${AUTOFIX_PREVIEW_ROOT}/previews/{previewId}/`。
+- `AUTOFIX_PREVIEW_PUBLIC_BASE_URL`：可选，公开访问地址前缀；未配置时使用 `AUTOFIX_PREVIEW_HOST` 和 `AUTOFIX_PREVIEW_PORT` 生成。
 
 Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 

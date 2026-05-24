@@ -320,7 +320,7 @@ ${lastFailure}
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '预览部署失败';
-      await this.appendRunLog(runId, bugId, `预览部署失败，可人工补填验收链接：${message}`);
+      await this.appendRunLog(runId, bugId, `预览部署失败，未生成验收链接：${message}`);
     }
 
     await this.prisma.agentRun.update({

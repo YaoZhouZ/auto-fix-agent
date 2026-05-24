@@ -11,6 +11,7 @@ const auth = useAuth();
 const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
 const isLoginRoute = computed(() => route.name === 'login');
 const isProjectRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('project'));
+const isDashboardRoute = computed(() => route.name === 'dashboard');
 </script>
 
 <template>
@@ -42,14 +43,13 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
       v-else
       :current-view="bugWorkspace.currentView.value"
       :current-user="auth.currentUser.value"
-      :projects="bugWorkspace.projects.value"
       @logout="auth.submitLogout"
       @navigate="bugWorkspace.navigateTo"
     >
       <div class="grid gap-4">
         <component
           :is="Component"
-          v-if="isProjectRoute"
+          v-if="isDashboardRoute || isProjectRoute"
         />
 
         <component
@@ -72,8 +72,7 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           :form="bugWorkspace.form"
           :current-user="auth.currentUser.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
-          :projects="bugWorkspace.projects.value"
-          :project-versions="bugWorkspace.projectVersions.value"
+              :project-versions="bugWorkspace.projectVersions.value"
           @navigate="bugWorkspace.navigateTo"
           @project-change="bugWorkspace.changeBugProject"
           @reset="bugWorkspace.resetForm"
@@ -88,8 +87,7 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           :current-user="auth.currentUser.value"
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
-          :projects="bugWorkspace.projects.value"
-          :project-versions="bugWorkspace.projectVersions.value"
+              :project-versions="bugWorkspace.projectVersions.value"
           @navigate="bugWorkspace.navigateTo"
           @project-change="bugWorkspace.changeBugProject"
           @reset="bugWorkspace.resetEditForm"
@@ -114,7 +112,6 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
           @qa-accept="bugWorkspace.acceptQaResult"
           @qa-reject="bugWorkspace.rejectQaResult"
           @resolve="bugWorkspace.markResolved"
-          @save-preview-url="bugWorkspace.savePreviewUrl"
           @start-agent="bugWorkspace.startAgentRun"
         />
       </div>

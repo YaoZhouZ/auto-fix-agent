@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProjectVersion, getProjectBoard, updateProjectVersion } from '../../../api/projects';
-import type { BugStats, Project, ProjectVersionBoardItem, ProjectVersionPayload } from '../../../types/projects';
+import type { BugStats, PreviewConfig, Project, ProjectVersionBoardItem, ProjectVersionPayload } from '../../../types/projects';
 
 const route = useRoute();
 const router = useRouter();
@@ -111,6 +111,28 @@ function currentProjectKey() {
 function navigateTo(path: string) {
   void router.push(path);
 }
+
+function previewProviderLabel(provider: PreviewConfig['provider']) {
+  const labels: Record<PreviewConfig['provider'], string> = {
+    STATIC_NGINX: '静态预览部署',
+    AI_STATIC: 'AI 静态适配',
+  };
+
+  return labels[provider];
+}
+
+function previewConfigItems(config: PreviewConfig) {
+  const items = [
+    { label: '构建命令', value: config.buildCommand },
+    { label: '产物目录', value: config.distDir },
+    { label: '构建命令提示', value: config.buildCommandHint },
+    { label: '候选产物目录', value: config.artifactCandidates?.join('、') },
+    { label: '允许调整构建配置', value: config.allowModifyBuildConfig === undefined ? undefined : config.allowModifyBuildConfig ? '允许' : '不允许' },
+  ];
+
+  return items.filter((item) => item.value !== undefined && item.value !== '');
+}
+
 </script>
 
 <template>
@@ -135,7 +157,6 @@ function navigateTo(path: string) {
         <div class="flex flex-wrap items-center gap-3">
           <span :class="project.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'" class="rounded-full px-2.5 py-1 text-xs font-medium">{{ project.enabled ? '已启用' : '已禁用' }}</span>
           <span class="rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">{{ project.projectKey }}</span>
-          <span class="text-xs text-slate-500">{{ project.source === 'DATABASE' ? '数据库配置' : 'projects.json 兜底配置' }}</span>
         </div>
         <h2 class="mt-3 text-2xl text-slate-900 font-semibold">{{ project.name }}</h2>
         <p class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ project.description || '暂无说明' }}</p>
@@ -189,7 +210,7 @@ function navigateTo(path: string) {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
-              <tr v-for="version in versions" :key="version.id || `${version.projectKey}-default`">
+              <tr v-for="version in versions" :key="version.id">
                 <td class="px-4 py-3 text-slate-900 font-medium">{{ version.name }}</td>
                 <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ version.targetBranch }}</td>
                 <td class="px-4 py-3">
@@ -198,14 +219,13 @@ function navigateTo(path: string) {
                   </span>
                 </td>
                 <td class="px-4 py-3 text-xs text-slate-500">
-                  <button class="text-brand-600 hover:text-brand-700" type="button" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id || 'default'}`)">
+                  <button class="text-brand-600 hover:text-brand-700" type="button" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id}`)">
                     {{ version.stats.total }} 总 / {{ version.stats.pendingQa }} 待验收 / {{ version.stats.failed }} 失败
                   </button>
                 </td>
                 <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
                 <td class="px-4 py-3 text-right">
                   <button
-                    v-if="version.id"
                     class="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                     type="button"
                     :disabled="isVersionSubmitting"
@@ -213,7 +233,6 @@ function navigateTo(path: string) {
                   >
                     {{ version.status === 'ACTIVE' ? '归档' : '启用' }}
                   </button>
-                  <span v-else class="text-xs text-slate-400">兜底</span>
                 </td>
               </tr>
             </tbody>
@@ -239,8 +258,25 @@ function navigateTo(path: string) {
       </section>
 
       <section class="rounded-lg border border-slate-200 p-5">
-        <h3 class="text-base text-slate-900 font-semibold">预览配置</h3>
-        <pre class="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{{ project.preview ? JSON.stringify(project.preview, null, 2) : '未配置' }}</pre>
+        <div class="flex items-start justify-between gap-3 max-sm:flex-col">
+          <div>
+            <h3 class="text-base text-slate-900 font-semibold">预览配置</h3>
+            <p class="mt-1 text-sm text-slate-500">修复完成后用于生成测试验收链接。</p>
+          </div>
+          <span v-if="project.preview" class="rounded-full bg-brand-50 px-2.5 py-1 text-xs text-brand-700 font-medium">
+            {{ previewProviderLabel(project.preview.provider) }}
+          </span>
+        </div>
+
+        <div v-if="project.preview" class="mt-4 grid gap-3">
+          <dl class="grid grid-cols-2 gap-3 max-lg:grid-cols-1">
+            <div v-for="item in previewConfigItems(project.preview)" :key="item.label" class="rounded-lg bg-slate-50 p-3">
+              <dt class="text-xs text-slate-500 font-medium">{{ item.label }}</dt>
+              <dd class="mt-1 break-all text-sm text-slate-900 font-semibold">{{ item.value }}</dd>
+            </div>
+          </dl>
+        </div>
+        <p v-else class="mt-3 text-sm text-slate-500">未配置预览，Agent 修复完成后不会生成验收页面。</p>
       </section>
     </div>
   </section>

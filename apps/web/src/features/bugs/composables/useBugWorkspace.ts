@@ -1,13 +1,13 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updatePreviewUrl } from '../../../api/bugs';
+import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug } from '../../../api/bugs';
 import { listActiveProjectVersions, listEnabledProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
 import type { AgentRunnerType, Bug, BugFailureReason, BugListScope, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
 
-type BugWorkspaceView = 'list' | 'create' | 'detail' | 'edit' | 'projects';
+type BugWorkspaceView = 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
 type ToastTone = 'success' | 'error';
 type ToastMessage = { id: string; message: string; tone: ToastTone };
 
@@ -53,6 +53,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   let eventSource: EventSource | undefined;
 
   const currentView = computed<BugWorkspaceView>(() => {
+    if (route.name === 'dashboard') {
+      return 'dashboard';
+    }
+
     if (typeof route.name === 'string' && route.name.startsWith('project')) {
       return 'projects';
     }
@@ -286,24 +290,6 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
-  async function savePreviewUrl(previewUrl: string) {
-    if (!selectedBug.value) {
-      return;
-    }
-
-    clearMessages();
-    isSubmitting.value = true;
-
-    try {
-      selectedBug.value = await updatePreviewUrl(selectedBug.value.id, previewUrl);
-      showToast('测试验收链接已更新', 'success');
-    } catch (error) {
-      setError(error);
-    } finally {
-      isSubmitting.value = false;
-    }
-  }
-
   async function markResolved() {
     if (!selectedBug.value) {
       return;
@@ -361,6 +347,11 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     clearMessages();
     closeEventSource();
     syncBugListScopeFromRoute();
+
+    if (currentView.value === 'dashboard') {
+      selectedBug.value = null;
+      return;
+    }
 
     if (currentView.value === 'projects') {
       selectedBug.value = null;
@@ -649,7 +640,6 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     rejectQaResult,
     assignCurrentBug,
     handoffCurrentBug,
-    savePreviewUrl,
     startAgentRun,
     resetForm,
     resetEditForm,

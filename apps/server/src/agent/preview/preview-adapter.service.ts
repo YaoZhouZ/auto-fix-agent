@@ -101,7 +101,7 @@ export class PreviewAdapterService {
   "success": false,
   "reason": "失败原因",
   "triedCommands": ["尝试过的命令"],
-  "notes": "需要人工补填 previewUrl 或补充项目配置"
+  "notes": "需要补充项目预览配置或修复构建产物"
 }
 
 建议流程：

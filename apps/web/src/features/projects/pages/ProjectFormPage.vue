@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProject, getProject, updateProject } from '../../../api/projects';
-import type { PreviewConfig, ProjectPayload } from '../../../types/projects';
+import type { PreviewConfig, PreviewConfigForm, PreviewProvider, ProjectPayload } from '../../../types/projects';
 import ProjectForm from '../components/ProjectForm.vue';
 
 const route = useRoute();
@@ -11,7 +11,16 @@ const isSubmitting = ref(false);
 const isLoading = ref(false);
 const errorMessage = ref('');
 const validationCommandsText = ref('');
-const previewConfigText = ref('');
+
+const previewForm = reactive<PreviewConfigForm>({
+  enabled: false,
+  provider: 'STATIC_NGINX',
+  buildCommand: '',
+  distDir: '',
+  buildCommandHint: '',
+  artifactCandidatesText: '',
+  allowModifyBuildConfig: false,
+});
 
 const form = reactive<ProjectPayload & { projectKey: string }>({
   projectKey: '',
@@ -55,7 +64,7 @@ async function loadProject() {
     form.previewConfig = project.preview || null;
     form.enabled = project.enabled;
     validationCommandsText.value = project.validationCommands.join('\n');
-    previewConfigText.value = project.preview ? JSON.stringify(project.preview, null, 2) : '';
+    applyPreviewConfig(project.preview || null);
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '项目加载失败';
   } finally {
@@ -91,21 +100,57 @@ function buildPayload(): ProjectPayload {
       .split('\n')
       .map((command) => command.trim())
       .filter(Boolean),
-    previewConfig: parsePreviewConfig(),
+    previewConfig: buildPreviewConfig(),
     enabled: form.enabled,
   };
 }
 
-function parsePreviewConfig(): PreviewConfig | null {
-  const text = previewConfigText.value.trim();
-  if (!text) {
+function applyPreviewConfig(config: PreviewConfig | null) {
+  previewForm.enabled = Boolean(config);
+  previewForm.provider = config?.provider || 'STATIC_NGINX';
+  previewForm.buildCommand = config?.buildCommand || '';
+  previewForm.distDir = config?.distDir || '';
+  previewForm.buildCommandHint = config?.buildCommandHint || '';
+  previewForm.artifactCandidatesText = config?.artifactCandidates?.join('\n') || '';
+  previewForm.allowModifyBuildConfig = config?.allowModifyBuildConfig ?? false;
+}
+
+function buildPreviewConfig(): PreviewConfig | null {
+  if (!previewForm.enabled) {
     return null;
   }
 
-  try {
-    return JSON.parse(text) as PreviewConfig;
-  } catch {
-    throw new Error('预览配置不是合法 JSON');
+  const provider = previewForm.provider as PreviewProvider;
+  const config: PreviewConfig = { provider };
+
+  if (provider === 'STATIC_NGINX') {
+    addOptional(config, 'buildCommand', previewForm.buildCommand);
+    addOptional(config, 'distDir', previewForm.distDir);
+    return config;
+  }
+
+  if (provider === 'AI_STATIC') {
+    addOptional(config, 'buildCommandHint', previewForm.buildCommandHint);
+
+    const artifactCandidates = previewForm.artifactCandidatesText
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (artifactCandidates.length > 0) {
+      config.artifactCandidates = artifactCandidates;
+    }
+
+    config.allowModifyBuildConfig = previewForm.allowModifyBuildConfig;
+    return config;
+  }
+
+  return config;
+}
+
+function addOptional(config: PreviewConfig, key: keyof PreviewConfig, value: string) {
+  const normalized = value.trim();
+  if (normalized) {
+    Object.assign(config, { [key]: normalized });
   }
 }
 
@@ -119,7 +164,7 @@ function cancel() {
     <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 max-sm:flex-col">
       <div>
         <h1 class="text-xl text-slate-900 font-semibold">{{ isEdit ? '编辑项目' : '新建项目' }}</h1>
-        <p class="mt-1 text-sm text-slate-500">项目配置会优先从数据库读取，未迁移项目继续使用 projects.json 兜底。</p>
+        <p class="mt-1 text-sm text-slate-500">项目配置统一维护在数据库中，会直接影响 Agent 运行时配置。</p>
       </div>
       <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="cancel">
         返回
@@ -133,11 +178,10 @@ function cancel() {
       :form="form"
       :is-edit="isEdit"
       :is-submitting="isSubmitting"
-      :preview-config-text="previewConfigText"
+      :preview-form="previewForm"
       :validation-commands-text="validationCommandsText"
       @cancel="cancel"
       @submit="submitProject"
-      @update-preview-config-text="previewConfigText = $event"
       @update-validation-commands-text="validationCommandsText = $event"
     />
   </section>

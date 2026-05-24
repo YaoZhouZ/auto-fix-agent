@@ -6,32 +6,27 @@ import { CreateProjectVersionDto } from './dto/create-project-version.dto';
 import { BugBoardStatus } from './dto/project-board-query.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
-import { findProjectConfig, loadProjectConfigs, PreviewConfig, ProjectConfig } from './projects.config';
-
-export type ProjectSource = 'DATABASE' | 'CONFIG';
+import { PreviewConfig, RuntimeProjectConfig } from './projects.config';
 
 export type ProjectVersionView = {
-  id: string | null;
-  projectId: string | null;
+  id: string;
+  projectId: string;
   projectKey: string;
   name: string;
   targetBranch: string;
   status: ProjectVersionStatus;
   description: string | null;
-  source: ProjectSource;
-  createdAt: Date | null;
-  updatedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
-export type ProjectView = Omit<ProjectConfig, 'description' | 'defaultEnvironment'> & {
-  id: string | null;
+export type ProjectView = RuntimeProjectConfig & {
+  id: string;
   name: string;
   description: string | null;
   defaultEnvironment: string | null;
-  enabled: boolean;
-  source: ProjectSource;
-  createdAt: Date | null;
-  updatedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 @Injectable()
@@ -40,12 +35,7 @@ export class ProjectsService {
 
   async find(projectKey: string) {
     const project = await this.prisma.project.findUnique({ where: { projectKey } });
-    if (project) {
-      return this.fromDatabase(project);
-    }
-
-    const config = findProjectConfig(projectKey);
-    return config ? this.fromConfig(config) : null;
+    return project ? this.fromDatabase(project) : null;
   }
 
   async findOrThrow(projectKey: string) {
@@ -58,18 +48,8 @@ export class ProjectsService {
   }
 
   async list() {
-    const [databaseProjects, configProjects] = await Promise.all([
-      this.prisma.project.findMany({ orderBy: { createdAt: 'desc' } }),
-      Promise.resolve(loadProjectConfigs()),
-    ]);
-    const databaseProjectKeys = new Set(databaseProjects.map((project) => project.projectKey));
-
-    return [
-      ...databaseProjects.map((project) => this.fromDatabase(project)),
-      ...configProjects
-        .filter((project) => !databaseProjectKeys.has(project.projectKey))
-        .map((project) => this.fromConfig(project)),
-    ];
+    const projects = await this.prisma.project.findMany({ orderBy: { createdAt: 'desc' } });
+    return projects.map((project) => this.fromDatabase(project));
   }
 
   async listEnabled() {
@@ -98,56 +78,18 @@ export class ProjectsService {
   }
 
   async update(projectKey: string, updateProjectDto: UpdateProjectDto) {
-    const existingProject = await this.prisma.project.findUnique({ where: { projectKey } });
-    if (existingProject) {
-      const project = await this.prisma.project.update({
-        where: { projectKey },
-        data: this.toUpdateData(updateProjectDto),
-      });
+    await this.findProjectRecordOrThrow(projectKey);
 
-      return this.fromDatabase(project);
-    }
-
-    const configProject = findProjectConfig(projectKey);
-    if (!configProject) {
-      throw new NotFoundException(`项目 ${projectKey} 不存在`);
-    }
-
-    const project = await this.prisma.project.create({
-      data: {
-        ...this.toCreateData({
-          projectKey,
-          name: updateProjectDto.name || this.defaultProjectName(configProject),
-          description: updateProjectDto.description ?? undefined,
-          repoUrl: updateProjectDto.repoUrl || configProject.repoUrl,
-          defaultBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
-          defaultEnvironment: updateProjectDto.defaultEnvironment ?? configProject.defaultEnvironment,
-          validationCommands: updateProjectDto.validationCommands ?? configProject.validationCommands,
-          previewConfig: updateProjectDto.previewConfig ?? configProject.preview,
-          enabled: updateProjectDto.enabled ?? true,
-        }),
-        versions: {
-          create: {
-            name: '默认版本',
-            targetBranch: updateProjectDto.defaultBranch || configProject.defaultBranch,
-          },
-        },
-      },
+    const project = await this.prisma.project.update({
+      where: { projectKey },
+      data: this.toUpdateData(updateProjectDto),
     });
 
     return this.fromDatabase(project);
   }
 
   async listVersions(projectKey: string) {
-    const project = await this.findProjectRecord(projectKey);
-    if (!project) {
-      const configProject = findProjectConfig(projectKey);
-      if (!configProject) {
-        throw new NotFoundException(`项目 ${projectKey} 不存在`);
-      }
-
-      return [this.fromConfigVersion(configProject)];
-    }
+    const project = await this.findProjectRecordOrThrow(projectKey);
 
     const versions = await this.prisma.projectVersion.findMany({
       where: { projectId: project.id },
@@ -166,10 +108,7 @@ export class ProjectsService {
   }
 
   async createVersion(projectKey: string, createProjectVersionDto: CreateProjectVersionDto) {
-    const project = await this.findProjectRecord(projectKey);
-    if (!project) {
-      throw new BadRequestException('请先将 projects.json 兜底项目编辑迁移到数据库，再维护版本');
-    }
+    const project = await this.findProjectRecordOrThrow(projectKey);
 
     const version = await this.prisma.projectVersion.create({
       data: {
@@ -233,7 +172,7 @@ export class ProjectsService {
       this.findOrThrow(projectKey),
       this.listVersions(projectKey),
     ]);
-    const version = versions.find((item) => item.id === versionId || (!item.id && versionId === 'default'));
+    const version = versions.find((item) => item.id === versionId);
     if (!version) {
       throw new NotFoundException(`版本 ${versionId} 不存在`);
     }
@@ -290,19 +229,19 @@ export class ProjectsService {
         preview: this.readPreviewConfig(version.project.previewConfig),
         enabled: version.project.enabled,
         versionStatus: version.status,
-      } satisfies ProjectConfig;
+      } satisfies RuntimeProjectConfig;
     }
 
-    const projectConfig = await this.find(input.projectKey);
+    const projectConfig = await this.findOrThrow(input.projectKey);
 
     return {
-      projectKey: input.projectKey,
-      repoUrl: projectConfig?.repoUrl || input.repoUrl,
-      defaultBranch: projectConfig?.defaultBranch || input.targetBranch,
-      validationCommands: projectConfig?.validationCommands?.filter(Boolean) || [],
-      preview: projectConfig?.preview,
-      enabled: projectConfig?.enabled ?? true,
-    } satisfies ProjectConfig;
+      projectKey: projectConfig.projectKey,
+      repoUrl: projectConfig.repoUrl,
+      defaultBranch: projectConfig.defaultBranch || input.targetBranch,
+      validationCommands: projectConfig.validationCommands.filter(Boolean),
+      preview: projectConfig.preview,
+      enabled: projectConfig.enabled,
+    } satisfies RuntimeProjectConfig;
   }
 
   async resolveBugSubmissionConfig(input: {
@@ -483,27 +422,8 @@ export class ProjectsService {
       validationCommands: this.readStringArray(project.validationCommands),
       preview: this.readPreviewConfig(project.previewConfig),
       enabled: project.enabled,
-      source: 'DATABASE',
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
-    };
-  }
-
-  private fromConfig(project: ProjectConfig): ProjectView {
-    return {
-      id: null,
-      projectKey: project.projectKey,
-      name: project.name || this.defaultProjectName(project),
-      description: project.description || null,
-      repoUrl: project.repoUrl,
-      defaultBranch: project.defaultBranch,
-      defaultEnvironment: project.defaultEnvironment || null,
-      validationCommands: project.validationCommands || [],
-      preview: project.preview,
-      enabled: project.enabled ?? true,
-      source: 'CONFIG',
-      createdAt: null,
-      updatedAt: null,
     };
   }
 
@@ -516,24 +436,8 @@ export class ProjectsService {
       targetBranch: version.targetBranch,
       status: version.status,
       description: version.description,
-      source: 'DATABASE',
       createdAt: version.createdAt,
       updatedAt: version.updatedAt,
-    };
-  }
-
-  private fromConfigVersion(project: ProjectConfig): ProjectVersionView {
-    return {
-      id: null,
-      projectId: null,
-      projectKey: project.projectKey,
-      name: '默认版本',
-      targetBranch: project.defaultBranch,
-      status: ProjectVersionStatus.ACTIVE,
-      description: 'projects.json 兜底版本',
-      source: 'CONFIG',
-      createdAt: null,
-      updatedAt: null,
     };
   }
 
@@ -549,7 +453,4 @@ export class ProjectsService {
     return value as PreviewConfig;
   }
 
-  private defaultProjectName(project: Pick<ProjectConfig, 'projectKey'>) {
-    return project.projectKey;
-  }
 }

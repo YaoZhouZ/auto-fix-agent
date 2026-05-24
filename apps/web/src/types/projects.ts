@@ -1,23 +1,29 @@
 import type { Bug } from './bugs';
-export type PreviewProvider = 'MANUAL' | 'STATIC_NGINX' | 'AI_STATIC';
+export type PreviewProvider = 'STATIC_NGINX' | 'AI_STATIC';
 
 export type PreviewConfig = {
   provider: PreviewProvider;
   buildCommand?: string;
   distDir?: string;
-  deployRoot?: string;
-  publicBaseUrl?: string;
   buildCommandHint?: string;
-  basePath?: string;
   artifactCandidates?: string[];
   allowModifyBuildConfig?: boolean;
 };
 
-export type ProjectSource = 'DATABASE' | 'CONFIG';
+export type PreviewConfigForm = {
+  enabled: boolean;
+  provider: PreviewProvider;
+  buildCommand: string;
+  distDir: string;
+  buildCommandHint: string;
+  artifactCandidatesText: string;
+  allowModifyBuildConfig: boolean;
+};
+
 export type ProjectVersionStatus = 'ACTIVE' | 'ARCHIVED';
 
 export type Project = {
-  id: string | null;
+  id: string;
   projectKey: string;
   name: string;
   description: string | null;
@@ -27,9 +33,8 @@ export type Project = {
   validationCommands: string[];
   preview?: PreviewConfig;
   enabled: boolean;
-  source: ProjectSource;
-  createdAt: string | null;
-  updatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ProjectPayload = {
@@ -44,18 +49,16 @@ export type ProjectPayload = {
   enabled: boolean;
 };
 
-
 export type ProjectVersion = {
-  id: string | null;
-  projectId: string | null;
+  id: string;
+  projectId: string;
   projectKey: string;
   name: string;
   targetBranch: string;
   status: ProjectVersionStatus;
   description: string | null;
-  source: ProjectSource;
-  createdAt: string | null;
-  updatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
   project?: {
     projectKey: string;
     name: string;
@@ -68,7 +71,6 @@ export type ProjectVersionPayload = {
   status: ProjectVersionStatus;
   description?: string;
 };
-
 
 export type BugBoardStatus = 'ALL' | 'PENDING_FIX' | 'PROCESSING' | 'PENDING_QA' | 'QA_REJECTED' | 'RESOLVED' | 'FAILED';
 
@@ -91,7 +93,6 @@ export type ProjectBoard = {
   stats: BugStats;
   versions: ProjectVersionBoardItem[];
 };
-
 
 export type VersionBugBoard = {
   project: Project;
