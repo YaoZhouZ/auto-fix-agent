@@ -35,6 +35,8 @@ export class BugsService {
       throw new BadRequestException('目标仓库不能为空，请先维护项目仓库或在 Bug 中填写仓库地址');
     }
 
+    await this.ensureAssignableUser(createBugDto.assigneeId || null);
+
     return this.prisma.bug.create({
       data: {
         ...createBugDto,
@@ -43,6 +45,7 @@ export class BugsService {
         repoUrl: runtimeProject.repoUrl,
         targetBranch: runtimeProject.defaultBranch,
         reporterId: currentUser.id,
+        assigneeId: createBugDto.assigneeId || null,
         failureReason: null,
         failureDetail: null,
       },
@@ -76,7 +79,7 @@ export class BugsService {
     return bug;
   }
 
-  async update(id: string, updateBugDto: UpdateBugDto) {
+  async update(id: string, updateBugDto: UpdateBugDto, currentUser: AuthUser) {
     const bug = await this.findBugOrThrow(id);
 
     if (bug.status !== BugStatus.PENDING && bug.status !== BugStatus.FAILED) {
@@ -103,6 +106,14 @@ export class BugsService {
       updateData.repoUrl = runtimeProject.repoUrl;
       updateData.targetBranch = runtimeProject.defaultBranch;
       updateData.projectVersionId = updateBugDto.projectVersionId || null;
+    }
+
+    if (updateBugDto.assigneeId !== undefined) {
+      if (currentUser.role !== UserRole.ADMIN) {
+        throw new ForbiddenException('只有管理员可以修改经办人');
+      }
+      await this.ensureAssignableUser(updateBugDto.assigneeId || null);
+      updateData.assigneeId = updateBugDto.assigneeId || null;
     }
 
     return this.prisma.bug.update({
@@ -206,12 +217,7 @@ export class BugsService {
 
     const assigneeId = assignBugDto.assigneeId || null;
 
-    if (assigneeId) {
-      const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId } });
-      if (!assignee || !assignee.enabled) {
-        throw new BadRequestException('经办人不存在或已禁用');
-      }
-    }
+    await this.ensureAssignableUser(assigneeId);
 
     await this.findBugOrThrow(id);
 
@@ -343,6 +349,17 @@ export class BugsService {
     }
 
     return '失败原因未识别，需要人工查看 Agent 日志。';
+  }
+
+  private async ensureAssignableUser(assigneeId: string | null) {
+    if (!assigneeId) {
+      return;
+    }
+
+    const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId } });
+    if (!assignee || !assignee.enabled) {
+      throw new BadRequestException('经办人不存在或已禁用');
+    }
   }
 
   private bugInclude() {

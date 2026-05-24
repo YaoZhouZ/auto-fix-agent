@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import BugForm from '../components/BugForm.vue';
 import type { AuthUser } from '../../../types/auth';
 import type { CreateBugPayload } from '../../../types/bugs';
@@ -10,6 +11,7 @@ defineProps<{
   isSubmitting: boolean;
   projects: Project[];
   projectVersions: ProjectVersion[];
+  users: AuthUser[];
 }>();
 
 const emit = defineEmits<{
@@ -28,13 +30,9 @@ const emit = defineEmits<{
         <h1 class="text-xl text-slate-900 font-semibold">提交 Bug</h1>
         <p class="mt-1 text-sm text-slate-500">选择项目版本并补充标准化测试反馈，无需填写 Git 配置。</p>
       </div>
-      <button
-        class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
-        type="button"
-        @click="emit('navigate', '/bugs')"
-      >
+      <BaseButton @click="emit('navigate', '__back__')">
         返回列表
-      </button>
+      </BaseButton>
     </div>
 
     <BugForm
@@ -43,6 +41,7 @@ const emit = defineEmits<{
       :is-submitting="isSubmitting"
       :projects="projects"
       :project-versions="projectVersions"
+      :users="users"
       submit-label="提交 Bug"
       submitting-label="提交中..."
       @project-change="emit('projectChange', $event)"

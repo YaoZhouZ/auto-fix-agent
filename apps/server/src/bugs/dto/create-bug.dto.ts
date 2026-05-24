@@ -44,6 +44,11 @@ export class CreateBugDto {
   targetBranch?: string;
 
   @IsOptional()
+  @IsString()
+  @MinLength(1)
+  assigneeId?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(10)

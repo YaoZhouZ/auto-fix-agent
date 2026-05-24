@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { listProjects } from '../../../api/projects';
@@ -38,9 +39,9 @@ function navigateTo(path: string) {
         <h1 class="text-xl text-slate-900 font-semibold">项目管理</h1>
         <p class="mt-1 text-sm text-slate-500">以项目卡片维护仓库、分支、验证命令和预览配置。</p>
       </div>
-      <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700" type="button" @click="navigateTo('/projects/new')">
+      <BaseButton variant="primary" @click="navigateTo('/projects/new')">
         新建项目
-      </button>
+      </BaseButton>
     </div>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>
@@ -69,20 +70,12 @@ function navigateTo(path: string) {
         </p>
 
         <div class="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4 text-xs">
-          <button
-            class="rounded-md px-2 py-1 text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900"
-            type="button"
-            @click.stop="navigateTo(`/projects/${project.projectKey}`)"
-          >
+          <BaseButton variant="ghost" size="sm" @click.stop="navigateTo(`/projects/${project.projectKey}`)">
             详情
-          </button>
-          <button
-            class="rounded-md px-2 py-1 text-brand-700 font-medium hover:bg-brand-50"
-            type="button"
-            @click.stop="navigateTo(`/projects/${project.projectKey}/edit`)"
-          >
+          </BaseButton>
+          <BaseButton variant="link" size="sm" @click.stop="navigateTo(`/projects/${project.projectKey}/edit`)">
             编辑
-          </button>
+          </BaseButton>
         </div>
       </article>
     </div>

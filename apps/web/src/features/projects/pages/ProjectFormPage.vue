@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProject, getProject, updateProject } from '../../../api/projects';
@@ -160,9 +161,9 @@ function cancel() {
         <h1 class="text-xl text-slate-900 font-semibold">{{ isEdit ? '编辑项目' : '新建项目' }}</h1>
         <p class="mt-1 text-sm text-slate-500">项目配置统一维护在数据库中，会直接影响 Agent 运行时配置。</p>
       </div>
-      <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="cancel">
+      <BaseButton @click="cancel">
         返回
-      </button>
+      </BaseButton>
     </div>
 
     <div v-if="errorMessage" class="mx-6 mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage }}</div>

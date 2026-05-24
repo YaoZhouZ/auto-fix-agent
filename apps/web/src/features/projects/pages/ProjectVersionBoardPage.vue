@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listProjectVersionBugs } from '../../../api/projects';
+import UserAvatar from '../../../components/UserAvatar.vue';
 import QaStatusBadge from '../../bugs/components/QaStatusBadge.vue';
 import StatusBadge from '../../bugs/components/StatusBadge.vue';
 import { formatDateTime } from '../../bugs/formatters';
@@ -91,8 +93,8 @@ function personName(user: Bug['reporter']) {
         <p class="mt-1 text-sm text-slate-500">按版本聚合缺陷处理、验收和失败状态。</p>
       </div>
       <div class="flex gap-2">
-        <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="navigateTo(`/projects/${currentProjectKey()}`)">返回项目</button>
-        <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700" type="button" @click="navigateTo(`/bugs/new?projectKey=${currentProjectKey()}&versionId=${currentVersionId()}`)">提交 Bug</button>
+        <BaseButton @click="navigateTo(`/projects/${currentProjectKey()}`)">返回项目</BaseButton>
+        <BaseButton variant="primary" @click="navigateTo(`/bugs/new?projectKey=${currentProjectKey()}&versionId=${currentVersionId()}`)">提交 Bug</BaseButton>
       </div>
     </div>
 
@@ -146,9 +148,15 @@ function personName(user: Bug['reporter']) {
               <td class="px-6 py-4 align-top"><StatusBadge :status="bug.status" /></td>
               <td class="px-6 py-4 align-top"><QaStatusBadge :status="bug.qaStatus" /></td>
               <td class="px-6 py-4 align-top text-xs text-slate-500">
-                <div class="grid gap-1">
-                  <span class="truncate">报：{{ personName(bug.reporter) }}</span>
-                  <span class="truncate">办：{{ personName(bug.assignee) }}</span>
+                <div class="grid gap-1.5">
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <UserAvatar :user="bug.reporter" size="sm" />
+                    <span class="truncate">报：{{ personName(bug.reporter) }}</span>
+                  </span>
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <UserAvatar :user="bug.assignee" size="sm" />
+                    <span class="truncate">办：{{ personName(bug.assignee) }}</span>
+                  </span>
                 </div>
               </td>
               <td class="whitespace-nowrap px-6 py-4 align-top text-slate-500">{{ formatDateTime(bug.createdAt) }}</td>

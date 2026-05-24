@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import BaseButton from '../../../components/BaseButton.vue';
 import BaseModal from '../../../components/BaseModal.vue';
+import UserAvatar from '../../../components/UserAvatar.vue';
 import QaStatusBadge from '../components/QaStatusBadge.vue';
 import { failureReasonOptions, getFailureReasonHint, getFailureReasonLabel } from '../failure';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -211,13 +213,9 @@ function openRunLogs(run: AgentRun) {
         <h1 class="text-xl text-slate-900 font-semibold">Bug 详情</h1>
         <p class="mt-1 text-sm text-slate-500">查看缺陷上下文、Agent 执行、代码交付与测试验收状态。</p>
       </div>
-      <button
-        class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
-        type="button"
-        @click="emit('navigate', '/bugs')"
-      >
+      <BaseButton @click="emit('navigate', '__back__')">
         返回列表
-      </button>
+      </BaseButton>
     </div>
 
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载 Bug 详情...</div>
@@ -225,110 +223,68 @@ function openRunLogs(run: AgentRun) {
 
     <div v-else class="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-6 p-6 max-xl:grid-cols-1">
       <article class="min-w-0">
-        <div class="grid grid-cols-[minmax(0,1fr)_220px] gap-5 max-lg:grid-cols-1">
-          <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-5">
-            <div class="flex min-w-0 flex-wrap items-center gap-3">
-              <StatusBadge :status="bug.status" />
-              <QaStatusBadge :status="bug.qaStatus" />
-              <span class="min-w-0 truncate text-xs text-slate-500">{{ bug.id }}</span>
-            </div>
-            <h2 class="mt-3 break-words text-2xl text-slate-900 font-semibold leading-9">{{ bug.title }}</h2>
+        <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-5">
+          <div class="flex min-w-0 flex-wrap items-center gap-3">
+            <StatusBadge :status="bug.status" />
+            <QaStatusBadge :status="bug.qaStatus" />
+            <span class="min-w-0 truncate text-xs text-slate-500">{{ bug.id }}</span>
           </div>
-
-          <aside class="h-fit rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div class="grid gap-2">
-              <button
-                v-if="canStartAgent"
-                class="w-full rounded-md bg-brand-600 px-4 py-2.5 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                :disabled="isSubmitting"
-                @click="emit('startAgent')"
-              >
-                开始自动修复
-              </button>
-              <button
-                v-if="canEditBug"
-                class="w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                :disabled="isSubmitting"
-                @click="emit('navigate', `/bugs/${bug.id}/edit`)"
-              >
-                编辑
-              </button>
-              <button
-                v-if="canCancelBug"
-                class="w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                :disabled="isSubmitting"
-                @click="emit('cancel')"
-              >
-                关闭 Bug
-              </button>
-              <button
-                v-if="canResolveManually"
-                class="w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                :disabled="isSubmitting"
-                @click="emit('resolve')"
-              >
-                标记解决
-              </button>
-              <button
-                v-if="canDeleteBug"
-                class="w-full rounded-md border border-red-200 bg-white px-4 py-2.5 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                type="button"
-                :disabled="isSubmitting"
-                @click="confirmDelete"
-              >
-                删除 Bug
-              </button>
-            </div>
-
-            <div v-if="enableMockAgent && canStartAgent" class="mt-3 border-t border-slate-200 pt-3">
-              <p class="mb-2 text-xs text-slate-500">开发调试</p>
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  class="rounded-md border border-amber-200 bg-white px-3 py-2 text-xs text-amber-700 font-medium hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  type="button"
-                  :disabled="isSubmitting"
-                  @click="emit('startAgent', 'MOCK', 'SUCCESS')"
-                >
-                  Mock 成功
-                </button>
-                <button
-                  class="rounded-md border border-red-200 bg-white px-3 py-2 text-xs text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  type="button"
-                  :disabled="isSubmitting"
-                  @click="emit('startAgent', 'MOCK', 'FAILED')"
-                >
-                  Mock 失败
-                </button>
-              </div>
-            </div>
-          </aside>
+          <h2 class="mt-3 break-words text-2xl text-slate-900 font-semibold leading-9">{{ bug.title }}</h2>
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+            <BaseButton v-if="canStartAgent" variant="primary" :disabled="isSubmitting" @click="emit('startAgent')">
+              开始自动修复
+            </BaseButton>
+            <BaseButton v-if="canEditBug" :disabled="isSubmitting" @click="emit('navigate', `/bugs/${bug.id}/edit`)">
+              编辑
+            </BaseButton>
+            <BaseButton v-if="canCancelBug" :disabled="isSubmitting" @click="emit('cancel')">
+              关闭 Bug
+            </BaseButton>
+            <BaseButton v-if="canResolveManually" :disabled="isSubmitting" @click="emit('resolve')">
+              标记解决
+            </BaseButton>
+            <BaseButton v-if="canDeleteBug" variant="danger" :disabled="isSubmitting" @click="confirmDelete">
+              删除 Bug
+            </BaseButton>
+            <span v-if="enableMockAgent && canStartAgent" class="mx-1 h-6 w-px bg-slate-200" aria-hidden="true" />
+            <BaseButton v-if="enableMockAgent && canStartAgent" variant="warning" size="sm" :disabled="isSubmitting" @click="emit('startAgent', 'MOCK', 'SUCCESS')">
+              Mock 成功
+            </BaseButton>
+            <BaseButton v-if="enableMockAgent && canStartAgent" variant="danger" size="sm" :disabled="isSubmitting" @click="emit('startAgent', 'MOCK', 'FAILED')">
+              Mock 失败
+            </BaseButton>
+          </div>
         </div>
 
         <dl class="mt-5 grid grid-cols-3 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">报告人</dt>
-            <dd class="mt-1 truncate text-sm text-slate-900 font-semibold" :title="personName(bug.reporter)">{{ personName(bug.reporter) }}</dd>
+            <dd class="mt-2 flex min-w-0 items-center gap-2" :title="personName(bug.reporter)">
+              <UserAvatar :user="bug.reporter" size="sm" />
+              <span class="truncate text-sm text-slate-900 font-semibold">{{ personName(bug.reporter) }}</span>
+            </dd>
           </div>
           <div class="rounded-lg bg-slate-50 p-4">
             <dt class="text-xs text-slate-500 font-medium">经办人</dt>
-            <dd class="mt-1">
-              <select
-                v-if="canManageAssignee"
-                class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-60"
-                :value="bug.assigneeId || ''"
-                :disabled="isSubmitting"
-                @change="handleAssigneeChange"
-              >
-                <option value="">未指派</option>
-                <option v-for="user in users" :key="user.id" :value="user.id">
-                  {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
-                </option>
-              </select>
-              <span v-else class="block truncate text-sm text-slate-900 font-semibold" :title="personName(bug.assignee)">{{ personName(bug.assignee) }}</span>
+            <dd class="mt-2">
+              <div v-if="canManageAssignee" class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1.5">
+                <UserAvatar :user="bug.assignee" size="sm" />
+                <select
+                  class="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  :value="bug.assigneeId || ''"
+                  :disabled="isSubmitting"
+                  @change="handleAssigneeChange"
+                >
+                  <option value="">未指派</option>
+                  <option v-for="user in users" :key="user.id" :value="user.id">
+                    {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
+                  </option>
+                </select>
+              </div>
+              <span v-else class="flex min-w-0 items-center gap-2" :title="personName(bug.assignee)">
+                <UserAvatar :user="bug.assignee" size="sm" />
+                <span class="truncate text-sm text-slate-900 font-semibold">{{ personName(bug.assignee) }}</span>
+              </span>
             </dd>
           </div>
           <div class="rounded-lg bg-slate-50 p-4">
@@ -451,14 +407,9 @@ function openRunLogs(run: AgentRun) {
               class="min-h-20 rounded-md border border-red-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
               placeholder="补充人工处理说明，例如权限缺失、冲突文件、构建失败命令等。"
             />
-            <button
-              class="rounded-md border border-red-200 bg-white px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              :disabled="isSubmitting"
-              @click="submitManualHandoff"
-            >
+            <BaseButton variant="danger" :disabled="isSubmitting" @click="submitManualHandoff">
               标记转人工处理
-            </button>
+            </BaseButton>
           </div>
         </section>
 
@@ -483,26 +434,20 @@ function openRunLogs(run: AgentRun) {
             >
               打开验收页面
             </a>
-            <button
-              class="rounded-md bg-emerald-600 px-4 py-2 text-sm text-white font-medium hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              :disabled="isSubmitting"
-              @click="confirmQaAccept"
-            >
+            <BaseButton variant="success" :disabled="isSubmitting" @click="confirmQaAccept">
               验收通过并自动合并
-            </button>
+            </BaseButton>
             <div class="rounded-lg bg-slate-50 p-3">
               <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>
               <div class="mt-2 flex flex-wrap gap-2">
-                <button
+                <BaseButton
                   v-for="template in qaRejectTemplates"
                   :key="template.label"
-                  class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:border-brand-200 hover:text-brand-700"
-                  type="button"
+                  size="sm"
                   @click="applyQaRejectTemplate(template.text)"
                 >
                   {{ template.label }}
-                </button>
+                </BaseButton>
               </div>
             </div>
             <textarea
@@ -510,14 +455,9 @@ function openRunLogs(run: AgentRun) {
               class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               placeholder="请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。"
             />
-            <button
-              class="rounded-md border border-red-200 px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              :disabled="!canSubmitQaReject"
-              @click="submitQaReject"
-            >
+            <BaseButton variant="danger" :disabled="!canSubmitQaReject" @click="submitQaReject">
               验收不通过，进入下一轮修复
-            </button>
+            </BaseButton>
           </div>
           <p v-else class="mt-3 text-sm text-slate-500">交付后会进入测试验收，未通过时可携带反馈重新触发 Agent。</p>
         </section>

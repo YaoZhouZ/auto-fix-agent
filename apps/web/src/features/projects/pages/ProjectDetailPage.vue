@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProjectVersion, deleteProject, getProjectBoard, updateProjectVersion } from '../../../api/projects';
@@ -168,11 +169,11 @@ function previewConfigItems(config: PreviewConfig) {
         <p class="mt-1 text-sm text-slate-500">查看 Agent 运行时读取的项目配置与版本分支。</p>
       </div>
       <div class="flex flex-wrap justify-end gap-2">
-        <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="navigateTo('/projects')">返回列表</button>
-        <button v-if="project" class="rounded-md border border-red-200 px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60" type="button" :disabled="isProjectDeleting" @click="removeProject">
+        <BaseButton @click="navigateTo('/projects')">返回列表</BaseButton>
+        <BaseButton v-if="project" variant="danger" :disabled="isProjectDeleting" @click="removeProject">
           {{ isProjectDeleting ? '删除中...' : '删除项目' }}
-        </button>
-        <button v-if="project" class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700" type="button" @click="navigateTo(`/projects/${project.projectKey}/edit`)">编辑</button>
+        </BaseButton>
+        <BaseButton v-if="project" variant="primary" @click="navigateTo(`/projects/${project.projectKey}/edit`)">编辑</BaseButton>
       </div>
     </div>
 
@@ -242,20 +243,15 @@ function previewConfigItems(config: PreviewConfig) {
                   </span>
                 </td>
                 <td class="px-4 py-3 text-xs text-slate-500">
-                  <button class="text-brand-600 hover:text-brand-700" type="button" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id}`)">
+                  <BaseButton variant="link" size="sm" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id}`)">
                     {{ version.stats.total }} 总 / {{ version.stats.pendingQa }} 待验收 / {{ version.stats.failed }} 失败
-                  </button>
+                  </BaseButton>
                 </td>
                 <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
                 <td class="px-4 py-3 text-right">
-                  <button
-                    class="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                    type="button"
-                    :disabled="isVersionSubmitting"
-                    @click="toggleVersionStatus(version)"
-                  >
+                  <BaseButton size="sm" :disabled="isVersionSubmitting" @click="toggleVersionStatus(version)">
                     {{ version.status === 'ACTIVE' ? '归档' : '启用' }}
-                  </button>
+                  </BaseButton>
                 </td>
               </tr>
             </tbody>
@@ -268,9 +264,9 @@ function previewConfigItems(config: PreviewConfig) {
         <form class="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px] gap-3 rounded-lg bg-slate-50 p-4 max-lg:grid-cols-1" @submit.prevent="submitVersion">
           <input v-model.trim="versionForm.name" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="版本名称，例如：v1.0" />
           <input v-model.trim="versionForm.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="目标分支，例如：main 或 release/v1.0" />
-          <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="isVersionSubmitting">
+          <BaseButton type="submit" variant="primary" :disabled="isVersionSubmitting">
             新增版本
-          </button>
+          </BaseButton>
           <textarea v-model.trim="versionForm.description" class="col-span-3 min-h-18 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 max-lg:col-span-1" placeholder="版本说明，可选" />
         </form>
       </section>

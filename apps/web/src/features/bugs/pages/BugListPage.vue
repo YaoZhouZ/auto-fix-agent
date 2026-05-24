@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
+import UserAvatar from '../../../components/UserAvatar.vue';
 import QaStatusBadge from '../components/QaStatusBadge.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { failureReasonOptions, getFailureReasonLabel } from '../failure';
@@ -117,26 +119,18 @@ function confirmDelete(bug: Bug) {
             {{ reason.label }}
           </option>
         </select>
-        <button
-          class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700"
-          type="button"
-          @click="emit('navigate', createBugPath())"
-        >
+        <BaseButton variant="primary" @click="emit('navigate', createBugPath())">
           新建 Bug
-        </button>
+        </BaseButton>
       </div>
     </div>
 
     <div v-if="isLoading" class="px-6 py-12 text-center text-sm text-slate-500">正在加载 Bug 列表...</div>
     <div v-else-if="bugs.length === 0" class="px-6 py-12 text-center">
       <p class="text-sm text-slate-500">当前视图暂无 Bug，可切换筛选或提交第一条测试反馈。</p>
-      <button
-        class="mt-4 rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50"
-        type="button"
-        @click="emit('navigate', createBugPath())"
-      >
+      <BaseButton class="mt-4" @click="emit('navigate', createBugPath())">
         去提交 Bug
-      </button>
+      </BaseButton>
     </div>
 
     <div v-else class="overflow-x-auto">
@@ -161,9 +155,15 @@ function confirmDelete(bug: Bug) {
               </div>
             </td>
             <td class="px-6 py-4 align-top">
-              <div class="grid gap-1 text-xs text-slate-500">
-                <span class="truncate" :title="personName(bug.reporter)">报：{{ personName(bug.reporter) }}</span>
-                <span class="truncate" :title="personName(bug.assignee)">办：{{ personName(bug.assignee) }}</span>
+              <div class="grid gap-1.5 text-xs text-slate-500">
+                <span class="flex min-w-0 items-center gap-1.5" :title="personName(bug.reporter)">
+                  <UserAvatar :user="bug.reporter" size="sm" />
+                  <span class="truncate">报：{{ personName(bug.reporter) }}</span>
+                </span>
+                <span class="flex min-w-0 items-center gap-1.5" :title="personName(bug.assignee)">
+                  <UserAvatar :user="bug.assignee" size="sm" />
+                  <span class="truncate">办：{{ personName(bug.assignee) }}</span>
+                </span>
               </div>
             </td>
             <td class="px-6 py-4 align-top"><StatusBadge :status="bug.status" /></td>

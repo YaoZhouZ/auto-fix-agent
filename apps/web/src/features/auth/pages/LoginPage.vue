@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import type { LoginPayload } from '../../../types/auth';
 
 defineProps<{
@@ -48,13 +49,9 @@ const emit = defineEmits<{
           {{ errorMessage }}
         </p>
 
-        <button
-          class="h-10 rounded-lg bg-brand-600 px-4 text-sm text-white font-semibold transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-          :disabled="isSubmitting"
-          type="submit"
-        >
+        <BaseButton type="submit" variant="primary" block :disabled="isSubmitting">
           {{ isSubmitting ? '登录中...' : '登录' }}
-        </button>
+        </BaseButton>
       </form>
     </section>
   </div>

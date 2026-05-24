@@ -30,6 +30,7 @@ const defaultForm: CreateBugPayload = {
   projectVersionId: '',
   repoUrl: '',
   targetBranch: '',
+  assigneeId: '',
   maxRetries: 3,
 };
 
@@ -139,6 +140,15 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
   function navigateTo(to: string) {
+    if (to === '__back__') {
+      if (window.history.length > 1) {
+        router.back();
+      } else {
+        void router.push(buildBugListFallbackPath());
+      }
+      return;
+    }
+
     const normalizedPath = to.startsWith('#') ? to.slice(1) : to;
     void router.push(normalizedPath || '/bugs');
   }
@@ -168,7 +178,11 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isSubmitting.value = true;
 
     try {
-      const bug = await updateBug(selectedBug.value.id, buildFormPayload());
+      const payload = buildFormPayload();
+      if (auth?.isAuthenticated.value && selectedBug.value.assigneeId === payload.assigneeId) {
+        delete payload.assigneeId;
+      }
+      const bug = await updateBug(selectedBug.value.id, payload);
       selectedBug.value = bug;
       showToast('Bug 已更新', 'success');
       navigateTo(`/bugs/${bug.id}`);
@@ -381,7 +395,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     if (currentView.value === 'create') {
       resetForm();
       applyBugCreateContextFromRoute();
-      await loadProjectOptions();
+      await Promise.all([loadProjectOptions(), loadAssignableUsers()]);
       applyBugCreateVersionFromRoute();
       return;
     }
@@ -495,6 +509,20 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     } catch {
       users.value = [];
     }
+  }
+
+  function buildBugListFallbackPath() {
+    const projectKey = selectedBug.value?.projectKey || form.projectKey;
+    const versionId = selectedBug.value?.projectVersionId || form.projectVersionId;
+    const query = new URLSearchParams();
+    if (projectKey) {
+      query.set('projectKey', projectKey);
+    }
+    if (versionId) {
+      query.set('versionId', versionId);
+    }
+    const queryString = query.toString();
+    return `/bugs${queryString ? `?${queryString}` : ''}`;
   }
 
   function applyBugCreateContextFromRoute() {
@@ -772,12 +800,17 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       repoUrl: bug.repoUrl,
       projectVersionId: bug.projectVersionId || '',
       targetBranch: bug.targetBranch,
+      assigneeId: bug.assigneeId || '',
       maxRetries: bug.maxRetries,
     });
   }
 
   function buildFormPayload(): UpdateBugPayload {
-    return { ...form, maxRetries: Number(form.maxRetries) };
+    return {
+      ...form,
+      assigneeId: form.assigneeId || null,
+      maxRetries: Number(form.maxRetries),
+    };
   }
 
   function clearMessages() {

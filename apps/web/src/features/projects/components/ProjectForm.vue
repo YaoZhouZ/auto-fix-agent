@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../../components/BaseButton.vue';
 import type { PreviewConfigForm, PreviewProvider, ProjectPayload } from '../../../types/projects';
 
 defineProps<{
@@ -124,12 +125,12 @@ const providerOptions: Array<{ value: PreviewProvider; label: string; descriptio
     </section>
 
     <div class="flex justify-end gap-3 border-t border-slate-200 pt-5">
-      <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="emit('cancel')">
+      <BaseButton @click="emit('cancel')">
         取消
-      </button>
-      <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="isSubmitting">
+      </BaseButton>
+      <BaseButton type="submit" variant="primary" :disabled="isSubmitting">
         {{ isSubmitting ? '保存中...' : '保存项目' }}
-      </button>
+      </BaseButton>
     </div>
   </form>
 </template>

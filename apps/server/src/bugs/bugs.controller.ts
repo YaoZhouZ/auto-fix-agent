@@ -51,8 +51,8 @@ export class BugsController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateBugDto: UpdateBugDto) {
-    return this.bugsService.update(id, updateBugDto);
+  update(@Param('id') id: string, @Body() updateBugDto: UpdateBugDto, @CurrentUser() currentUser: AuthUser) {
+    return this.bugsService.update(id, updateBugDto, currentUser);
   }
 
   @Delete(':id')

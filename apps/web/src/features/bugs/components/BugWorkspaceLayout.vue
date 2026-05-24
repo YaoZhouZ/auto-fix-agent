@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
+import UserAvatar from '../../../components/UserAvatar.vue';
 import type { AuthUser, UserRole } from '../../../types/auth';
 
 const props = defineProps<{
@@ -15,32 +16,11 @@ const emit = defineEmits<{
 const isUserMenuOpen = ref(false);
 const userMenuRef = ref<HTMLElement | null>(null);
 
-const avatarPalette = [
-  '#2563eb',
-  '#7c3aed',
-  '#db2777',
-  '#dc2626',
-  '#ea580c',
-  '#16a34a',
-  '#0891b2',
-  '#4f46e5',
-];
-
 const roleText: Record<UserRole, string> = {
   ADMIN: '管理员',
   TESTER: '测试人员',
   DEVELOPER: '研发人员',
 };
-
-const avatarText = computed(() => {
-  const source = props.currentUser?.username || props.currentUser?.displayName || 'U';
-  return Array.from(source.trim())[0]?.toUpperCase() || 'U';
-});
-
-const avatarColor = computed(() => {
-  const username = props.currentUser?.username || 'guest';
-  return getCachedAvatarColor(username);
-});
 
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick);
@@ -71,17 +51,6 @@ function handleDocumentClick(event: MouseEvent) {
   closeUserMenu();
 }
 
-function getCachedAvatarColor(username: string) {
-  const cacheKey = `autofix.avatar.color.${username}`;
-  const cachedColor = localStorage.getItem(cacheKey);
-  if (cachedColor) {
-    return cachedColor;
-  }
-
-  const color = avatarPalette[Math.floor(Math.random() * avatarPalette.length)];
-  localStorage.setItem(cacheKey, color);
-  return color;
-}
 </script>
 
 <template>
@@ -126,12 +95,7 @@ function getCachedAvatarColor(username: string) {
             aria-haspopup="menu"
             @click.stop="toggleUserMenu"
           >
-            <span
-              class="h-7 w-7 flex items-center justify-center rounded-full text-xs text-white font-semibold shadow-sm ring-2 ring-white"
-              :style="{ backgroundColor: avatarColor }"
-            >
-              {{ avatarText }}
-            </span>
+            <UserAvatar :user="currentUser" />
             <span class="hidden text-left md:block">
               <span class="block max-w-28 truncate text-xs text-slate-700 font-medium leading-4">{{ currentUser.displayName }}</span>
             </span>
@@ -147,12 +111,7 @@ function getCachedAvatarColor(username: string) {
             @click.stop
           >
             <div class="flex items-center gap-3 border-b border-slate-100 px-3 py-3">
-              <span
-                class="h-11 w-11 flex shrink-0 items-center justify-center rounded-full text-base text-white font-semibold"
-                :style="{ backgroundColor: avatarColor }"
-              >
-                {{ avatarText }}
-              </span>
+              <UserAvatar :user="currentUser" size="lg" />
               <div class="min-w-0">
                 <p class="truncate text-sm text-slate-900 font-semibold">{{ currentUser.displayName }}</p>
                 <p class="truncate text-xs text-slate-500">{{ currentUser.username }}</p>

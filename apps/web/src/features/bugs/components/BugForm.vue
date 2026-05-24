@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import BaseButton from '../../../components/BaseButton.vue';
+import UserAvatar from '../../../components/UserAvatar.vue';
 import type { AuthUser } from '../../../types/auth';
 import type { CreateBugPayload } from '../../../types/bugs';
 import type { Project, ProjectVersion } from '../../../types/projects';
@@ -12,7 +14,9 @@ const props = defineProps<{
   resetLabel?: string;
   projects: Project[];
   projectVersions: ProjectVersion[];
+  users: AuthUser[];
   currentUser: AuthUser | null;
+  canManageAssignee?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -24,6 +28,19 @@ const emit = defineEmits<{
 
 const isAdvancedOpen = ref(false);
 const canUseAdvanced = computed(() => props.currentUser?.role === 'ADMIN');
+const canSelectAssignee = computed(() => props.canManageAssignee !== false);
+
+const selectedAssignee = computed(() => props.users.find((user) => user.id === props.form.assigneeId) || null);
+
+function roleLabel(role: AuthUser['role']) {
+  if (role === 'ADMIN') {
+    return '管理员';
+  }
+  if (role === 'DEVELOPER') {
+    return '研发';
+  }
+  return '测试';
+}
 
 function handleProjectChange(projectKey: string) {
   emit('projectChange', projectKey);
@@ -72,13 +89,32 @@ function handleVersionChange(versionId: string) {
             id="bug-version"
             class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
             :value="form.projectVersionId"
+            required
             @change="handleVersionChange(($event.target as HTMLSelectElement).value)"
           >
+            <option value="" disabled>请选择版本</option>
             <option v-for="version in projectVersions" :key="version.id" :value="version.id">
               {{ version.name }} · {{ version.targetBranch }}
             </option>
           </select>
           <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value="该项目暂无可用版本，请先在项目详情中创建版本" />
+        </div>
+
+        <div v-if="canSelectAssignee" class="grid gap-2">
+          <label class="text-sm text-slate-700 font-medium" for="bug-assignee">经办人</label>
+          <div class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2">
+            <UserAvatar :user="selectedAssignee" size="sm" />
+            <select
+              id="bug-assignee"
+              v-model="form.assigneeId"
+              class="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
+            >
+              <option value="">暂不指派</option>
+              <option v-for="user in users" :key="user.id" :value="user.id">
+                {{ user.displayName || user.username }} · {{ roleLabel(user.role) }}
+              </option>
+            </select>
+          </div>
         </div>
       </div>
     </section>
@@ -150,12 +186,12 @@ function handleVersionChange(versionId: string) {
     </section>
 
     <div class="flex justify-end gap-3 border-t border-slate-200 pt-5">
-      <button class="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 font-medium hover:bg-slate-50" type="button" @click="emit('reset')">
+      <BaseButton @click="emit('reset')">
         {{ resetLabel || '重置' }}
-      </button>
-      <button class="rounded-md bg-brand-600 px-4 py-2 text-sm text-white font-medium hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="isSubmitting">
+      </BaseButton>
+      <BaseButton type="submit" variant="primary" :disabled="isSubmitting">
         {{ isSubmitting ? submittingLabel : submitLabel }}
-      </button>
+      </BaseButton>
     </div>
   </form>
 </template>
