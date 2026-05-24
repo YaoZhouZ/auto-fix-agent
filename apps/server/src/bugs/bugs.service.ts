@@ -183,6 +183,7 @@ export class BugsService {
         status: BugStatus.FAILED,
         qaStatus: QaStatus.REJECTED,
         qaFeedback: rejectQaDto.feedback,
+        agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
       },
       include: this.bugInclude(),
     });
@@ -241,6 +242,19 @@ export class BugsService {
     });
   }
 
+
+
+  private buildNextFixFocus(feedback: string) {
+    const normalizedFeedback = feedback.trim();
+    const firstLine = normalizedFeedback.split('\n').map((line) => line.trim()).find(Boolean) || '测试验收未通过';
+
+    return [
+      '下一轮修复重点：',
+      `1. 优先复核验收反馈：${firstLine}`,
+      '2. 对照原始复现步骤重新验证修复是否覆盖主路径。',
+      '3. 若反馈包含新问题，先判断是否由本次修复引入，再做最小范围调整。',
+    ].join('\n');
+  }
 
   private buildListWhere(scope: BugListScope, currentUser?: AuthUser) {
     if (!currentUser || scope === 'ALL') {

@@ -34,6 +34,7 @@ type AgentBug = {
   targetBranch: string;
   maxRetries: number;
   qaFeedback: string | null;
+  agentSummary: string | null;
 };
 
 type RuntimeProject = {

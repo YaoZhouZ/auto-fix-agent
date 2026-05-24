@@ -32,6 +32,13 @@ const qaFeedback = ref('');
 const previewUrlInput = ref('');
 const selectedRun = ref<AgentRun | null>(null);
 
+const qaRejectTemplates = [
+  { label: '仍未修复', text: '仍未修复：按照原复现步骤操作后，问题仍然存在。\n补充现象：' },
+  { label: '出现新问题', text: '出现新问题：本轮修复后出现新的异常或回归。\n新问题表现：' },
+  { label: '样式异常', text: '样式异常：页面布局、颜色、间距或响应式表现仍不符合预期。\n异常位置：' },
+  { label: '补充复现', text: '复现步骤补充：\n1. \n2. \n实际结果：\n期望结果：' },
+];
+
 const canStartAgent = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.qaStatus === 'REJECTED');
 const canEditBug = computed(() => props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED');
 const canCancelBug = computed(() => Boolean(props.bug && !['PROCESSING', 'RESOLVED', 'CANCELED'].includes(props.bug.status)));
@@ -41,6 +48,7 @@ const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !
 const canEditPreviewUrl = computed(() => Boolean(props.bug && !['PROCESSING', 'CANCELED'].includes(props.bug.status)));
 const canSubmitPreviewUrl = computed(() => previewUrlInput.value.trim().length > 0 && previewUrlInput.value.trim() !== (props.bug?.previewUrl || '') && !props.isSubmitting);
 const canManageAssignee = computed(() => props.currentUser?.role === 'ADMIN' && props.users.length > 0 && !props.isSubmitting);
+const qaStageSteps = computed(() => buildStageSteps(props.bug));
 const isLogModalOpen = computed({
   get: () => selectedRun.value !== null,
   set: (value: boolean) => {
@@ -100,6 +108,88 @@ function roleLabel(role: AuthUser['role'] | undefined) {
 function handleAssigneeChange(event: Event) {
   const target = event.target as HTMLSelectElement;
   emit('assign', target.value || null);
+}
+
+
+function confirmQaAccept() {
+  if (!props.bug) {
+    return;
+  }
+
+  const confirmed = window.confirm('确认验收通过？通过后系统会自动合并修复分支到目标分支，合并成功后 Bug 将进入已完成状态。');
+  if (!confirmed) {
+    return;
+  }
+
+  emit('qaAccept');
+}
+
+function applyQaRejectTemplate(template: string) {
+  if (!qaFeedback.value.trim()) {
+    qaFeedback.value = template;
+    return;
+  }
+
+  qaFeedback.value = `${qaFeedback.value.trim()}\n\n${template}`;
+}
+
+function buildStageSteps(bug: Bug | null) {
+  const hasRun = Boolean(bug?.runs?.length);
+  const latestRun = bug?.runs?.[0];
+  const runSuccess = latestRun?.status === 'SUCCESS';
+  const runFailed = latestRun?.status === 'FAILED' || bug?.status === 'FAILED';
+
+  return [
+    {
+      label: '准备工作区',
+      state: hasRun ? 'done' : 'pending',
+    },
+    {
+      label: 'Codex 修复',
+      state: bug?.status === 'PROCESSING' ? 'active' : runFailed ? 'failed' : runSuccess || bug?.qaStatus !== 'NOT_READY' ? 'done' : 'pending',
+    },
+    {
+      label: '验证',
+      state: runFailed ? 'failed' : runSuccess || bug?.qaStatus !== 'NOT_READY' ? 'done' : 'pending',
+    },
+    {
+      label: '预览部署',
+      state: bug?.previewUrl ? 'done' : bug?.qaStatus === 'PENDING_QA' ? 'active' : 'pending',
+    },
+    {
+      label: '等待验收',
+      state: bug?.qaStatus === 'PENDING_QA' ? 'active' : bug?.qaStatus === 'ACCEPTED' ? 'done' : bug?.qaStatus === 'REJECTED' ? 'failed' : 'pending',
+    },
+    {
+      label: '自动合并',
+      state: bug?.qaStatus === 'ACCEPTED' || bug?.status === 'RESOLVED' ? 'done' : 'pending',
+    },
+  ];
+}
+
+function stageClass(state: string) {
+  if (state === 'done') {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+
+  if (state === 'active') {
+    return 'border-brand-200 bg-brand-50 text-brand-700';
+  }
+
+  if (state === 'failed') {
+    return 'border-red-200 bg-red-50 text-red-700';
+  }
+
+  return 'border-slate-200 bg-slate-50 text-slate-400';
+}
+
+function runStageSummary(run: AgentRun) {
+  const lines = run.logs
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && /任务|工作区|Codex|验证|预览|交付|失败|完成|合并|部署/.test(line));
+
+  return lines.slice(-3).join('\n') || run.errorMessage || '暂无关键阶段摘要';
 }
 
 function confirmDelete() {
@@ -264,6 +354,23 @@ function openRunLogs(run: AgentRun) {
           </div>
         </dl>
 
+        <section class="mt-5 rounded-lg border border-slate-200 bg-white p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base text-slate-900 font-semibold">修复阶段进度</h3>
+            <span class="text-xs text-slate-500">从工作区准备到自动合并</span>
+          </div>
+          <div class="mt-4 grid grid-cols-6 gap-2 max-xl:grid-cols-3 max-sm:grid-cols-2">
+            <div
+              v-for="step in qaStageSteps"
+              :key="step.label"
+              class="rounded-lg border px-3 py-2 text-center text-xs font-medium"
+              :class="stageClass(step.state)"
+            >
+              {{ step.label }}
+            </div>
+          </div>
+        </section>
+
         <div class="mt-6 grid gap-5">
           <section class="min-w-0 rounded-lg border border-slate-200 p-5">
             <h3 class="text-base text-slate-900 font-semibold">缺陷描述</h3>
@@ -308,12 +415,18 @@ function openRunLogs(run: AgentRun) {
               </dd>
             </div>
             <div>
-              <dt class="text-xs text-slate-500 font-medium">测试验收链接</dt>
-              <dd class="mt-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm" :title="bug.previewUrl || ''">
-                <a v-if="bug.previewUrl" class="text-brand-600 hover:text-brand-700" :href="bug.previewUrl" target="_blank" rel="noreferrer">
-                  {{ bug.previewUrl }}
+              <dt class="text-xs text-slate-500 font-medium">测试验收页面</dt>
+              <dd class="mt-2">
+                <a
+                  v-if="bug.previewUrl"
+                  class="inline-flex w-full items-center justify-center rounded-md bg-brand-600 px-4 py-2.5 text-sm text-white font-semibold hover:bg-brand-700"
+                  :href="bug.previewUrl"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  打开验收页面
                 </a>
-                <span v-else class="text-amber-600">等待填写验收链接</span>
+                <span v-else class="text-sm text-amber-600">等待生成或填写验收链接</span>
               </dd>
               <form v-if="canEditPreviewUrl" class="mt-3 grid gap-2" @submit.prevent="submitPreviewUrl">
                 <input
@@ -342,19 +455,45 @@ function openRunLogs(run: AgentRun) {
           <p v-if="bug.qaFeedback" class="mt-4 whitespace-pre-wrap break-words rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700 leading-6">
             {{ bug.qaFeedback }}
           </p>
+          <div v-if="bug.agentSummary && bug.qaStatus === 'REJECTED'" class="mt-4 whitespace-pre-wrap break-words rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800 leading-6">
+            {{ bug.agentSummary }}
+          </div>
           <div v-if="bug.qaStatus === 'PENDING_QA'" class="mt-4 grid gap-3">
+            <a
+              v-if="bug.previewUrl"
+              class="inline-flex items-center justify-center rounded-md bg-brand-600 px-4 py-2.5 text-sm text-white font-semibold hover:bg-brand-700"
+              :href="bug.previewUrl"
+              target="_blank"
+              rel="noreferrer"
+            >
+              打开验收页面
+            </a>
             <button
               class="rounded-md bg-emerald-600 px-4 py-2 text-sm text-white font-medium hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               type="button"
               :disabled="isSubmitting"
-              @click="emit('qaAccept')"
+              @click="confirmQaAccept"
             >
-              验收通过
+              验收通过并自动合并
             </button>
+            <div class="rounded-lg bg-slate-50 p-3">
+              <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button
+                  v-for="template in qaRejectTemplates"
+                  :key="template.label"
+                  class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:border-brand-200 hover:text-brand-700"
+                  type="button"
+                  @click="applyQaRejectTemplate(template.text)"
+                >
+                  {{ template.label }}
+                </button>
+              </div>
+            </div>
             <textarea
               v-model="qaFeedback"
-              class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-              placeholder="请输入验收不通过的原因，Agent 下次会参考该反馈继续修复。"
+              class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              placeholder="请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。"
             />
             <button
               class="rounded-md border border-red-200 px-4 py-2 text-sm text-red-700 font-medium hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
@@ -362,7 +501,7 @@ function openRunLogs(run: AgentRun) {
               :disabled="!canSubmitQaReject"
               @click="submitQaReject"
             >
-              验收不通过
+              验收不通过，进入下一轮修复
             </button>
           </div>
           <p v-else class="mt-3 text-sm text-slate-500">交付后会进入测试验收，未通过时可携带反馈重新触发 Agent。</p>
@@ -398,7 +537,8 @@ function openRunLogs(run: AgentRun) {
                 <span class="whitespace-nowrap text-xs text-slate-500">{{ formatDateTime(run.startedAt) }}</span>
               </div>
               <p v-if="run.errorMessage" class="mt-2 line-clamp-2 break-words text-xs text-red-600">{{ run.errorMessage }}</p>
-              <p class="mt-2 truncate text-xs text-slate-500">点击查看完整执行日志</p>
+              <p class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-500">{{ runStageSummary(run) }}</p>
+              <p class="mt-2 text-xs text-brand-600">点击查看完整执行日志</p>
             </button>
           </div>
         </section>

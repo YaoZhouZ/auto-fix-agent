@@ -12,6 +12,7 @@ type BuildPromptInput = {
   projectKey: string;
   validationCommands: string[];
   qaFeedback?: string | null;
+  agentSummary?: string | null;
 };
 
 @Injectable()
@@ -31,6 +32,9 @@ export class PromptBuilderService {
       '',
       '[上一轮测试反馈]',
       input.qaFeedback ? input.qaFeedback : '暂无',
+      '',
+      '[下一轮修复重点]',
+      input.agentSummary ? input.agentSummary : '暂无',
       '',
       '[项目上下文]',
       `项目标识：${input.projectKey}`,
