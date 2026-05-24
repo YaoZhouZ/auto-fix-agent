@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { createProjectVersion, getProject, listProjectVersions, updateProjectVersion } from '../../../api/projects';
-import type { Project, ProjectVersion, ProjectVersionPayload } from '../../../types/projects';
+import { createProjectVersion, getProjectBoard, updateProjectVersion } from '../../../api/projects';
+import type { BugStats, Project, ProjectVersionBoardItem, ProjectVersionPayload } from '../../../types/projects';
 
 const route = useRoute();
 const router = useRouter();
 const project = ref<Project | null>(null);
-const versions = ref<ProjectVersion[]>([]);
+const versions = ref<ProjectVersionBoardItem[]>([]);
+const projectStats = ref<BugStats | null>(null);
 const isLoading = ref(false);
 const isVersionSubmitting = ref(false);
 const errorMessage = ref('');
@@ -38,15 +39,14 @@ async function loadProject() {
   errorMessage.value = '';
 
   try {
-    const [projectDetail, projectVersions] = await Promise.all([
-      getProject(projectKey),
-      listProjectVersions(projectKey),
-    ]);
-    project.value = projectDetail;
-    versions.value = projectVersions;
+    const board = await getProjectBoard(projectKey);
+    project.value = board.project;
+    versions.value = board.versions;
+    projectStats.value = board.stats;
   } catch (error) {
     project.value = null;
     versions.value = [];
+    projectStats.value = null;
     errorMessage.value = error instanceof Error ? error.message : '项目详情加载失败';
   } finally {
     isLoading.value = false;
@@ -69,7 +69,7 @@ async function submitVersion() {
       description: versionForm.description,
     });
     resetVersionForm();
-    versions.value = await listProjectVersions(project.value.projectKey);
+    await loadProject();
   } catch (error) {
     versionErrorMessage.value = error instanceof Error ? error.message : '版本保存失败';
   } finally {
@@ -77,7 +77,7 @@ async function submitVersion() {
   }
 }
 
-async function toggleVersionStatus(version: ProjectVersion) {
+async function toggleVersionStatus(version: ProjectVersionBoardItem) {
   if (!project.value || !version.id) {
     return;
   }
@@ -89,7 +89,7 @@ async function toggleVersionStatus(version: ProjectVersion) {
     await updateProjectVersion(project.value.projectKey, version.id, {
       status: version.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE',
     });
-    versions.value = await listProjectVersions(project.value.projectKey);
+    await loadProject();
   } catch (error) {
     versionErrorMessage.value = error instanceof Error ? error.message : '版本状态更新失败';
   } finally {
@@ -141,6 +141,15 @@ function navigateTo(path: string) {
         <p class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ project.description || '暂无说明' }}</p>
       </div>
 
+      <dl v-if="projectStats" class="grid grid-cols-6 gap-3 max-xl:grid-cols-3 max-sm:grid-cols-2">
+        <div class="rounded-lg bg-slate-50 p-4"><dt class="text-xs text-slate-500 font-medium">总 Bug</dt><dd class="mt-1 text-2xl text-slate-900 font-semibold">{{ projectStats.total }}</dd></div>
+        <div class="rounded-lg bg-amber-50 p-4"><dt class="text-xs text-amber-700 font-medium">待修复</dt><dd class="mt-1 text-2xl text-amber-900 font-semibold">{{ projectStats.pendingFix }}</dd></div>
+        <div class="rounded-lg bg-blue-50 p-4"><dt class="text-xs text-blue-700 font-medium">修复中</dt><dd class="mt-1 text-2xl text-blue-900 font-semibold">{{ projectStats.processing }}</dd></div>
+        <div class="rounded-lg bg-purple-50 p-4"><dt class="text-xs text-purple-700 font-medium">待验收</dt><dd class="mt-1 text-2xl text-purple-900 font-semibold">{{ projectStats.pendingQa }}</dd></div>
+        <div class="rounded-lg bg-red-50 p-4"><dt class="text-xs text-red-700 font-medium">失败</dt><dd class="mt-1 text-2xl text-red-900 font-semibold">{{ projectStats.failed }}</dd></div>
+        <div class="rounded-lg bg-emerald-50 p-4"><dt class="text-xs text-emerald-700 font-medium">已完成</dt><dd class="mt-1 text-2xl text-emerald-900 font-semibold">{{ projectStats.resolved }}</dd></div>
+      </dl>
+
       <dl class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
         <div class="rounded-lg bg-slate-50 p-4">
           <dt class="text-xs text-slate-500 font-medium">仓库地址</dt>
@@ -170,7 +179,8 @@ function navigateTo(path: string) {
                 <th class="w-[28%] px-4 py-3 text-left">版本</th>
                 <th class="w-[22%] px-4 py-3 text-left">目标分支</th>
                 <th class="w-[16%] px-4 py-3 text-left">状态</th>
-                <th class="w-[24%] px-4 py-3 text-left">说明</th>
+                <th class="w-[18%] px-4 py-3 text-left">统计</th>
+                <th class="w-[20%] px-4 py-3 text-left">说明</th>
                 <th class="w-[10%] px-4 py-3 text-right">操作</th>
               </tr>
             </thead>
@@ -182,6 +192,11 @@ function navigateTo(path: string) {
                   <span :class="version.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'" class="rounded-full px-2.5 py-1 text-xs font-medium">
                     {{ version.status === 'ACTIVE' ? '启用中' : '已归档' }}
                   </span>
+                </td>
+                <td class="px-4 py-3 text-xs text-slate-500">
+                  <button class="text-brand-600 hover:text-brand-700" type="button" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id || 'default'}`)">
+                    {{ version.stats.total }} 总 / {{ version.stats.pendingQa }} 待验收 / {{ version.stats.failed }} 失败
+                  </button>
                 </td>
                 <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
                 <td class="px-4 py-3 text-right">

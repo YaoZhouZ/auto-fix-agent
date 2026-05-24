@@ -1,4 +1,4 @@
-import type { Project, ProjectPayload, ProjectVersion, ProjectVersionPayload } from '../types/projects';
+import type { BugBoardStatus, Project, ProjectBoard, ProjectPayload, ProjectVersion, ProjectVersionPayload, VersionBugBoard } from '../types/projects';
 import { request } from './http';
 
 export function listProjects() {
@@ -48,4 +48,14 @@ export function updateProjectVersion(projectKey: string, versionId: string, payl
     method: 'PATCH',
     body: JSON.stringify(payload),
   });
+}
+
+
+export function getProjectBoard(projectKey: string) {
+  return request<ProjectBoard>(`/projects/${encodeURIComponent(projectKey)}/board`);
+}
+
+export function listProjectVersionBugs(projectKey: string, versionId: string, status: BugBoardStatus = 'ALL') {
+  const query = status === 'ALL' ? '' : `?status=${encodeURIComponent(status)}`;
+  return request<VersionBugBoard>(`/projects/${encodeURIComponent(projectKey)}/versions/${encodeURIComponent(versionId)}/bugs${query}`);
 }

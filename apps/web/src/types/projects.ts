@@ -1,3 +1,4 @@
+import type { Bug } from './bugs';
 export type PreviewProvider = 'MANUAL' | 'STATIC_NGINX' | 'AI_STATIC';
 
 export type PreviewConfig = {
@@ -64,4 +65,36 @@ export type ProjectVersionPayload = {
   targetBranch: string;
   status: ProjectVersionStatus;
   description?: string;
+};
+
+
+export type BugBoardStatus = 'ALL' | 'PENDING_FIX' | 'PROCESSING' | 'PENDING_QA' | 'QA_REJECTED' | 'RESOLVED' | 'FAILED';
+
+export type BugStats = {
+  total: number;
+  pendingFix: number;
+  processing: number;
+  pendingQa: number;
+  rejected: number;
+  resolved: number;
+  failed: number;
+};
+
+export type ProjectVersionBoardItem = ProjectVersion & {
+  stats: BugStats;
+};
+
+export type ProjectBoard = {
+  project: Project;
+  stats: BugStats;
+  versions: ProjectVersionBoardItem[];
+};
+
+
+export type VersionBugBoard = {
+  project: Project;
+  version: ProjectVersion;
+  activeStatus: BugBoardStatus;
+  stats: BugStats;
+  bugs: Bug[];
 };

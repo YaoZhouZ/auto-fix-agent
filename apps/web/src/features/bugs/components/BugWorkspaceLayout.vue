@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { AuthUser, UserRole } from '../../../types/auth';
+import type { Project } from '../../../types/projects';
 
 const props = defineProps<{
   currentView: 'list' | 'create' | 'detail' | 'edit' | 'projects';
   currentUser: AuthUser | null;
+  projects: Project[];
 }>();
 
 const emit = defineEmits<{
@@ -179,6 +181,13 @@ function getCachedAvatarColor(username: string) {
             Bug 工作台
           </button>
           <button
+            class="rounded-md px-3 py-2 text-left text-sm text-slate-600 font-medium hover:bg-slate-50"
+            type="button"
+            @click="emit('navigate', '/bugs?scope=PENDING_QA_ME')"
+          >
+            我的待验收
+          </button>
+          <button
             :class="[
               'rounded-md px-3 py-2 text-left text-sm font-medium',
               currentView === 'projects' ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50',
@@ -188,6 +197,18 @@ function getCachedAvatarColor(username: string) {
           >
             项目管理
           </button>
+          <div v-if="projects.length" class="mt-3 border-t border-slate-100 pt-3">
+            <p class="px-3 pb-2 text-xs text-slate-400 font-semibold uppercase tracking-wide">项目看板</p>
+            <button
+              v-for="project in projects.slice(0, 8)"
+              :key="project.projectKey"
+              class="w-full truncate rounded-md px-3 py-2 text-left text-xs text-slate-600 font-medium hover:bg-slate-50 hover:text-brand-700"
+              type="button"
+              @click="emit('navigate', `/projects/${project.projectKey}`)"
+            >
+              {{ project.name }}
+            </button>
+          </div>
         </nav>
       </aside>
 

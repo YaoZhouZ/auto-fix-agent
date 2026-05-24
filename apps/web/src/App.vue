@@ -42,6 +42,7 @@ const isProjectRoute = computed(() => typeof route.name === 'string' && route.na
       v-else
       :current-view="bugWorkspace.currentView.value"
       :current-user="auth.currentUser.value"
+      :projects="bugWorkspace.projects.value"
       @logout="auth.submitLogout"
       @navigate="bugWorkspace.navigateTo"
     >

@@ -8,6 +8,7 @@ import BugListPage from '../features/bugs/pages/BugListPage.vue';
 import ProjectDetailPage from '../features/projects/pages/ProjectDetailPage.vue';
 import ProjectFormPage from '../features/projects/pages/ProjectFormPage.vue';
 import ProjectListPage from '../features/projects/pages/ProjectListPage.vue';
+import ProjectVersionBoardPage from '../features/projects/pages/ProjectVersionBoardPage.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -38,6 +39,12 @@ export const router = createRouter({
       path: '/projects/new',
       name: 'project-create',
       component: ProjectFormPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/:projectKey/versions/:versionId',
+      name: 'project-version-board',
+      component: ProjectVersionBoardPage,
       meta: { requiresAuth: true },
     },
     {

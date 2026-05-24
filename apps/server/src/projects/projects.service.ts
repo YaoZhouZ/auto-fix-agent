@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Project, ProjectVersion, ProjectVersionStatus } from '@prisma/client';
+import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus, QaStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateProjectVersionDto } from './dto/create-project-version.dto';
+import { BugBoardStatus } from './dto/project-board-query.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
 import { findProjectConfig, loadProjectConfigs, PreviewConfig, ProjectConfig } from './projects.config';
@@ -203,6 +204,67 @@ export class ProjectsService {
     return this.fromVersion(project, version);
   }
 
+
+  async getProjectBoard(projectKey: string) {
+    const project = await this.findOrThrow(projectKey);
+    const [versions, bugs] = await Promise.all([
+      this.listVersions(projectKey),
+      this.prisma.bug.findMany({
+        where: { projectKey },
+        include: this.bugBoardInclude(),
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    return {
+      project,
+      stats: this.buildBugStats(bugs),
+      versions: versions.map((version) => ({
+        ...version,
+        stats: this.buildBugStats(this.filterBugsByVersion(bugs, version.id)),
+      })),
+    };
+  }
+
+  async listVersionBugs(projectKey: string, versionId: string, status: BugBoardStatus = 'ALL') {
+    const [project, versions] = await Promise.all([
+      this.findOrThrow(projectKey),
+      this.listVersions(projectKey),
+    ]);
+    const version = versions.find((item) => item.id === versionId || (!item.id && versionId === 'default'));
+    if (!version) {
+      throw new NotFoundException(`版本 ${versionId} 不存在`);
+    }
+
+    const where: Prisma.BugWhereInput = {
+      projectKey,
+      ...this.versionBugWhere(version.id),
+      ...this.statusBugWhere(status),
+    };
+
+    const allVersionBugs = await this.prisma.bug.findMany({
+      where: {
+        projectKey,
+        ...this.versionBugWhere(version.id),
+      },
+      include: this.bugBoardInclude(),
+      orderBy: { createdAt: 'desc' },
+    });
+    const bugs = await this.prisma.bug.findMany({
+      where,
+      include: this.bugBoardInclude(),
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      project,
+      version,
+      activeStatus: status,
+      stats: this.buildBugStats(allVersionBugs),
+      bugs,
+    };
+  }
+
   async resolveRuntimeConfig(input: {
     projectKey: string;
     repoUrl: string;
@@ -258,6 +320,93 @@ export class ProjectsService {
     }
 
     return runtimeConfig;
+  }
+
+
+  private versionBugWhere(versionId: string | null): Prisma.BugWhereInput {
+    return versionId ? { projectVersionId: versionId } : { projectVersionId: null };
+  }
+
+  private statusBugWhere(status: BugBoardStatus): Prisma.BugWhereInput {
+    if (status === 'PENDING_FIX') {
+      return { status: BugStatus.PENDING };
+    }
+
+    if (status === 'PROCESSING') {
+      return { status: BugStatus.PROCESSING };
+    }
+
+    if (status === 'PENDING_QA') {
+      return { qaStatus: QaStatus.PENDING_QA };
+    }
+
+    if (status === 'QA_REJECTED') {
+      return { qaStatus: QaStatus.REJECTED };
+    }
+
+    if (status === 'RESOLVED') {
+      return { OR: [{ status: BugStatus.RESOLVED }, { qaStatus: QaStatus.ACCEPTED }] };
+    }
+
+    if (status === 'FAILED') {
+      return { status: BugStatus.FAILED };
+    }
+
+    return {};
+  }
+
+  private buildBugStats(bugs: Bug[]) {
+    return {
+      total: bugs.length,
+      pendingFix: bugs.filter((bug) => bug.status === BugStatus.PENDING).length,
+      processing: bugs.filter((bug) => bug.status === BugStatus.PROCESSING).length,
+      pendingQa: bugs.filter((bug) => bug.qaStatus === QaStatus.PENDING_QA).length,
+      rejected: bugs.filter((bug) => bug.qaStatus === QaStatus.REJECTED).length,
+      resolved: bugs.filter((bug) => bug.status === BugStatus.RESOLVED || bug.qaStatus === QaStatus.ACCEPTED).length,
+      failed: bugs.filter((bug) => bug.status === BugStatus.FAILED).length,
+    };
+  }
+
+  private filterBugsByVersion(bugs: Bug[], versionId: string | null) {
+    return bugs.filter((bug) => versionId ? bug.projectVersionId === versionId : bug.projectVersionId === null);
+  }
+
+  private bugBoardInclude() {
+    return {
+      reporter: {
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          enabled: true,
+        },
+      },
+      assignee: {
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          role: true,
+          enabled: true,
+        },
+      },
+      projectVersion: {
+        select: {
+          id: true,
+          name: true,
+          targetBranch: true,
+          status: true,
+          description: true,
+          project: {
+            select: {
+              projectKey: true,
+              name: true,
+            },
+          },
+        },
+      },
+    };
   }
 
   private async findProjectRecord(projectKey: string) {

@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateProjectVersionDto } from './dto/create-project-version.dto';
+import { ProjectBoardQueryDto } from './dto/project-board-query.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
 import { ProjectsService } from './projects.service';
@@ -24,6 +25,21 @@ export class ProjectsController {
     return this.projectsService.listEnabled();
   }
 
+
+
+  @Get(':projectKey/board')
+  getProjectBoard(@Param('projectKey') projectKey: string) {
+    return this.projectsService.getProjectBoard(projectKey);
+  }
+
+  @Get(':projectKey/versions/:versionId/bugs')
+  listVersionBugs(
+    @Param('projectKey') projectKey: string,
+    @Param('versionId') versionId: string,
+    @Query() query: ProjectBoardQueryDto,
+  ) {
+    return this.projectsService.listVersionBugs(projectKey, versionId, query.status || 'ALL');
+  }
 
   @Get(':projectKey/versions')
   listVersions(@Param('projectKey') projectKey: string) {

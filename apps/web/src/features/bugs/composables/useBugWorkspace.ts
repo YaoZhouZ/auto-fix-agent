@@ -108,6 +108,13 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     toastTimers.clear();
   });
 
+  function syncBugListScopeFromRoute() {
+    const scope = route.query.scope;
+    if (typeof scope === 'string' && ['ALL', 'REPORTED_BY_ME', 'ASSIGNED_TO_ME', 'PENDING_QA_ME'].includes(scope)) {
+      bugListScope.value = scope as BugListScope;
+    }
+  }
+
   function canLoadWorkspace() {
     return route.name !== 'login' && (auth ? auth.isAuthenticated.value : true);
   }
@@ -327,9 +334,11 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     clearMessages();
     closeEventSource();
+    syncBugListScopeFromRoute();
 
     if (currentView.value === 'projects') {
       selectedBug.value = null;
+      await loadProjectOptions();
       return;
     }
 
