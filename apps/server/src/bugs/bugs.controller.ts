@@ -4,7 +4,6 @@ import { AgentService } from '../agent/agent.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.service';
-import { StartAgentDto } from '../agent/dto/start-agent.dto';
 import { BugsService } from './bugs.service';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
@@ -71,8 +70,8 @@ export class BugsController {
   }
 
   @Post(':id/start-agent')
-  startAgent(@Param('id') id: string, @Body() startAgentDto: StartAgentDto) {
-    return this.agentService.startMockRun(id, startAgentDto);
+  startAgent(@Param('id') id: string) {
+    return this.agentService.startRun(id);
   }
 
   @Get(':id/runs')

@@ -5,7 +5,6 @@ import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus }
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateProjectVersionDto } from './dto/create-project-version.dto';
-import { BugBoardStatus } from './dto/project-board-query.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
 import { PreviewConfig, RuntimeProjectConfig } from './projects.config';
@@ -131,6 +130,18 @@ export class ProjectsService {
     return this.fromVersion(project, version);
   }
 
+  async findVersion(projectKey: string, versionId: string) {
+    const project = await this.findProjectRecordOrThrow(projectKey);
+    const version = await this.prisma.projectVersion.findFirst({
+      where: { id: versionId, projectId: project.id },
+    });
+    if (!version) {
+      throw new NotFoundException(`版本 ${versionId} 不存在`);
+    }
+
+    return this.fromVersion(project, version);
+  }
+
   async updateVersion(projectKey: string, versionId: string, updateProjectVersionDto: UpdateProjectVersionDto) {
     const project = await this.findProjectRecordOrThrow(projectKey);
     const existingVersion = await this.prisma.projectVersion.findFirst({
@@ -153,6 +164,45 @@ export class ProjectsService {
     return this.fromVersion(project, version);
   }
 
+  async removeVersion(projectKey: string, versionId: string) {
+    const project = await this.findProjectRecordOrThrow(projectKey);
+    const existingVersion = await this.prisma.projectVersion.findFirst({
+      where: { id: versionId, projectId: project.id },
+    });
+    if (!existingVersion) {
+      throw new NotFoundException(`版本 ${versionId} 不存在`);
+    }
+
+    const versionCount = await this.prisma.projectVersion.count({
+      where: { projectId: project.id },
+    });
+    if (versionCount <= 1) {
+      throw new BadRequestException('项目至少需要保留一个版本，最后一个版本不能删除');
+    }
+
+    const processingCount = await this.prisma.bug.count({
+      where: {
+        projectKey,
+        projectVersionId: versionId,
+        status: BugStatus.PROCESSING,
+        manualProcessing: false,
+      },
+    });
+    if (processingCount > 0) {
+      throw new BadRequestException(`版本 ${existingVersion.name} 存在 Agent 修复中的 Bug，不能删除`);
+    }
+
+    const bugs = await this.prisma.bug.findMany({
+      where: { projectKey, projectVersionId: versionId },
+    });
+    await Promise.all(bugs.map((bug) => this.cleanupBugArtifacts(bug)));
+    await this.prisma.bug.deleteMany({
+      where: { projectKey, projectVersionId: versionId },
+    });
+
+    return this.prisma.projectVersion.delete({ where: { id: versionId } });
+  }
+
 
   async getProjectBoard(projectKey: string) {
     const project = await this.findOrThrow(projectKey);
@@ -160,7 +210,6 @@ export class ProjectsService {
       this.listVersions(projectKey),
       this.prisma.bug.findMany({
         where: { projectKey },
-        include: this.bugBoardInclude(),
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -168,51 +217,10 @@ export class ProjectsService {
     return {
       project,
       stats: this.buildBugStats(bugs),
-      versions: versions.map((version) => ({
-        ...version,
-        stats: this.buildBugStats(this.filterBugsByVersion(bugs, version.id)),
-      })),
+      versions,
     };
   }
 
-  async listVersionBugs(projectKey: string, versionId: string, status: BugBoardStatus = 'ALL') {
-    const [project, versions] = await Promise.all([
-      this.findOrThrow(projectKey),
-      this.listVersions(projectKey),
-    ]);
-    const version = versions.find((item) => item.id === versionId);
-    if (!version) {
-      throw new NotFoundException(`版本 ${versionId} 不存在`);
-    }
-
-    const where: Prisma.BugWhereInput = {
-      projectKey,
-      ...this.versionBugWhere(version.id),
-      ...this.statusBugWhere(status),
-    };
-
-    const allVersionBugs = await this.prisma.bug.findMany({
-      where: {
-        projectKey,
-        ...this.versionBugWhere(version.id),
-      },
-      include: this.bugBoardInclude(),
-      orderBy: { createdAt: 'desc' },
-    });
-    const bugs = await this.prisma.bug.findMany({
-      where,
-      include: this.bugBoardInclude(),
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return {
-      project,
-      version,
-      activeStatus: status,
-      stats: this.buildBugStats(allVersionBugs),
-      bugs,
-    };
-  }
 
   async resolveRuntimeConfig(input: {
     projectKey: string;
@@ -258,37 +266,7 @@ export class ProjectsService {
   }
 
 
-  private versionBugWhere(versionId: string | null): Prisma.BugWhereInput {
-    return versionId ? { projectVersionId: versionId } : { projectVersionId: null };
-  }
 
-  private statusBugWhere(status: BugBoardStatus): Prisma.BugWhereInput {
-    if (status === 'PENDING_FIX') {
-      return { status: BugStatus.PENDING };
-    }
-
-    if (status === 'PROCESSING') {
-      return { status: BugStatus.PROCESSING };
-    }
-
-    if (status === 'PENDING_QA') {
-      return { status: BugStatus.PENDING_QA };
-    }
-
-    if (status === 'QA_REJECTED') {
-      return { status: BugStatus.QA_REJECTED };
-    }
-
-    if (status === 'RESOLVED') {
-      return { status: BugStatus.RESOLVED };
-    }
-
-    if (status === 'FAILED') {
-      return { status: BugStatus.FAILED };
-    }
-
-    return {};
-  }
 
   private buildBugStats(bugs: Bug[]) {
     return {
@@ -300,10 +278,6 @@ export class ProjectsService {
       resolved: bugs.filter((bug) => bug.status === BugStatus.RESOLVED).length,
       failed: bugs.filter((bug) => bug.status === BugStatus.FAILED).length,
     };
-  }
-
-  private filterBugsByVersion(bugs: Bug[], versionId: string | null) {
-    return bugs.filter((bug) => versionId ? bug.projectVersionId === versionId : bug.projectVersionId === null);
   }
 
 
@@ -342,42 +316,6 @@ export class ProjectsService {
     const host = process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
     const port = process.env.AUTOFIX_PREVIEW_PORT || '8080';
     return `http://${host}:${port}/previews`;
-  }
-
-  private bugBoardInclude() {
-    return {
-      reporter: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          role: true,
-        },
-      },
-      assignee: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          role: true,
-        },
-      },
-      projectVersion: {
-        select: {
-          id: true,
-          name: true,
-          targetBranch: true,
-          status: true,
-          description: true,
-          project: {
-            select: {
-              projectKey: true,
-              name: true,
-            },
-          },
-        },
-      },
-    };
   }
 
   private async findProjectRecord(projectKey: string) {

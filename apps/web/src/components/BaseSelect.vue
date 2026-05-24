@@ -40,7 +40,7 @@ function handleChange(event: Event) {
     ]"
   >
     <select
-      class="max-w-full appearance-none bg-transparent outline-none disabled:cursor-not-allowed"
+      class="w-full max-w-full appearance-none truncate bg-transparent outline-none disabled:cursor-not-allowed"
       :class="[
         size === 'sm' ? 'py-1 pl-2 pr-6' : 'py-1.5 pl-2.5 pr-7',
         align === 'right' ? 'text-right' : 'text-left',

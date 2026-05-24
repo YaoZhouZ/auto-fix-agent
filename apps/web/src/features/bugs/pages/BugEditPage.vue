@@ -64,7 +64,6 @@ const emit = defineEmits<{
       :projects="projects"
       :project-versions="projectVersions"
       :users="users"
-      :can-manage-assignee="currentUser?.role === 'ADMIN'"
       reset-label="还原"
       submit-label="保存修改"
       submitting-label="保存中..."

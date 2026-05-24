@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
 import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
-import { onMounted, reactive, ref, watch } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { createProjectVersion, deleteProject, getProjectBoard, updateProjectVersion } from '../../../api/projects';
-import type { BugStats, PreviewConfig, Project, ProjectVersionBoardItem, ProjectVersionPayload } from '../../../types/projects';
+import { deleteProject, deleteProjectVersion, getProjectBoard } from '../../../api/projects';
+import { useMessage } from '../../../composables/useMessage';
+import type { BugStats, PreviewConfig, Project, ProjectVersion } from '../../../types/projects';
 
 const route = useRoute();
 const router = useRouter();
 const project = ref<Project | null>(null);
-const versions = ref<ProjectVersionBoardItem[]>([]);
+const versions = ref<ProjectVersion[]>([]);
 const projectStats = ref<BugStats | null>(null);
 const isLoading = ref(false);
-const isVersionSubmitting = ref(false);
+const isVersionDeleting = ref(false);
 const isProjectDeleting = ref(false);
 const errorMessage = ref('');
 const versionErrorMessage = ref('');
-const versionForm = reactive<ProjectVersionPayload>({
-  name: '',
-  targetBranch: '',
-  status: 'ACTIVE',
-  description: '',
-});
+const message = useMessage();
 
 onMounted(() => {
   void loadProject();
@@ -53,6 +49,8 @@ async function loadProject() {
     errorMessage.value = error instanceof Error ? error.message : '项目详情加载失败';
   } finally {
     isLoading.value = false;
+    await nextTick();
+    restoreProjectDetailScroll();
   }
 }
 
@@ -80,55 +78,33 @@ async function removeProject() {
   }
 }
 
-async function submitVersion() {
-  if (!project.value) {
+async function removeVersion(version: ProjectVersion) {
+  if (!project.value || isVersionDeleting.value) {
+    return;
+  }
+
+  if (versions.value.length <= 1) {
+    versionErrorMessage.value = '项目至少需要保留一个版本，最后一个版本不能删除';
+    return;
+  }
+
+  const confirmed = window.confirm(`确定删除版本“${version.name}”吗？该版本下的全部 Bug、Agent 执行记录、本地工作区和预览产物都会被删除；如果存在 Agent 修复中的 Bug，将不允许删除。`);
+  if (!confirmed) {
     return;
   }
 
   versionErrorMessage.value = '';
-  isVersionSubmitting.value = true;
+  isVersionDeleting.value = true;
 
   try {
-    await createProjectVersion(project.value.projectKey, {
-      name: versionForm.name,
-      targetBranch: versionForm.targetBranch,
-      status: versionForm.status,
-      description: versionForm.description,
-    });
-    resetVersionForm();
+    await deleteProjectVersion(project.value.projectKey, version.id);
+    message.showMessage('版本及关联 Bug 已删除', 'success');
     await loadProject();
   } catch (error) {
-    versionErrorMessage.value = error instanceof Error ? error.message : '版本保存失败';
+    versionErrorMessage.value = error instanceof Error ? error.message : '版本删除失败';
   } finally {
-    isVersionSubmitting.value = false;
+    isVersionDeleting.value = false;
   }
-}
-
-async function toggleVersionStatus(version: ProjectVersionBoardItem) {
-  if (!project.value || !version.id) {
-    return;
-  }
-
-  versionErrorMessage.value = '';
-  isVersionSubmitting.value = true;
-
-  try {
-    await updateProjectVersion(project.value.projectKey, version.id, {
-      status: version.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE',
-    });
-    await loadProject();
-  } catch (error) {
-    versionErrorMessage.value = error instanceof Error ? error.message : '版本状态更新失败';
-  } finally {
-    isVersionSubmitting.value = false;
-  }
-}
-
-function resetVersionForm() {
-  versionForm.name = '';
-  versionForm.targetBranch = '';
-  versionForm.status = 'ACTIVE';
-  versionForm.description = '';
 }
 
 function currentProjectKey() {
@@ -137,6 +113,51 @@ function currentProjectKey() {
 
 function navigateTo(path: string) {
   void router.push(path);
+}
+
+function navigateToVersionForm(path: string) {
+  saveProjectDetailScroll();
+  void router.push(path);
+}
+
+function saveProjectDetailScroll() {
+  const scrollContainer = document.getElementById('app-content-scroll');
+  if (!scrollContainer) {
+    return;
+  }
+
+  sessionStorage.setItem(projectDetailScrollKey(), String(scrollContainer.scrollTop));
+}
+
+function restoreProjectDetailScroll() {
+  const key = projectDetailScrollKey();
+  const savedScrollTop = sessionStorage.getItem(key);
+  if (savedScrollTop === null) {
+    return;
+  }
+
+  window.setTimeout(() => {
+    document.getElementById('app-content-scroll')?.scrollTo({ top: Number(savedScrollTop) || 0 });
+    sessionStorage.removeItem(key);
+  }, 0);
+}
+
+function projectDetailScrollKey() {
+  return `autofix:project-detail-scroll:${currentProjectKey()}`;
+}
+
+function navigateToVersionBugs(version: ProjectVersion) {
+  if (!project.value) {
+    return;
+  }
+
+  void router.push({
+    path: '/bugs',
+    query: {
+      projectKey: project.value.projectKey,
+      versionId: version.id,
+    },
+  });
 }
 
 function previewProviderLabel(provider: PreviewConfig['provider']) {
@@ -216,7 +237,10 @@ function previewConfigItems(config: PreviewConfig) {
             <h3 class="text-base text-slate-900 font-semibold">项目版本</h3>
             <p class="mt-1 text-sm text-slate-500">Bug 提交会绑定版本，并使用版本的目标分支运行 Agent。</p>
           </div>
-          <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ versions.length }} 个版本</span>
+          <div class="flex items-center gap-3">
+            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ versions.length }} 个版本</span>
+            <BaseButton v-if="project" size="sm" variant="primary" @click="navigateToVersionForm(`/projects/${project.projectKey}/versions/new`)">新增版本</BaseButton>
+          </div>
         </div>
 
         <div v-if="versionErrorMessage" class="mt-4 rounded-md border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{{ versionErrorMessage }}</div>
@@ -225,33 +249,48 @@ function previewConfigItems(config: PreviewConfig) {
           <table class="min-w-full table-fixed divide-y divide-slate-200 text-sm">
             <thead class="bg-slate-50 text-xs text-slate-500 font-semibold uppercase tracking-wide">
               <tr>
-                <th class="w-[28%] px-4 py-3 text-left">版本</th>
-                <th class="w-[22%] px-4 py-3 text-left">目标分支</th>
-                <th class="w-[16%] px-4 py-3 text-left">状态</th>
-                <th class="w-[18%] px-4 py-3 text-left">统计</th>
-                <th class="w-[20%] px-4 py-3 text-left">说明</th>
+                <th class="w-[30%] px-4 py-3 text-left">版本</th>
+                <th class="w-[26%] px-4 py-3 text-left">目标分支</th>
+                <th class="w-[34%] px-4 py-3 text-left">说明</th>
                 <th class="w-[10%] px-4 py-3 text-right">操作</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
-              <tr v-for="version in versions" :key="version.id">
+              <tr v-for="version in versions" :key="version.id" class="cursor-pointer transition hover:bg-slate-50" @click="navigateToVersionBugs(version)">
                 <td class="px-4 py-3 text-slate-900 font-medium">{{ version.name }}</td>
                 <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ version.targetBranch }}</td>
-                <td class="px-4 py-3">
-                  <span :class="version.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'" class="rounded-full px-2.5 py-1 text-xs font-medium">
-                    {{ version.status === 'ACTIVE' ? '启用中' : '已归档' }}
-                  </span>
-                </td>
-                <td class="px-4 py-3 text-xs text-slate-500">
-                  <BaseButton variant="link" size="sm" @click="navigateTo(`/projects/${project.projectKey}/versions/${version.id}`)">
-                    {{ version.stats.total }} 总 / {{ version.stats.pendingQa }} 待验收 / {{ version.stats.failed }} 失败
-                  </BaseButton>
-                </td>
                 <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
                 <td class="px-4 py-3 text-right">
-                  <BaseButton size="sm" :disabled="isVersionSubmitting" @click="toggleVersionStatus(version)">
-                    {{ version.status === 'ACTIVE' ? '归档' : '启用' }}
-                  </BaseButton>
+                  <div class="inline-flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      title="编辑版本"
+                      aria-label="编辑版本"
+                      @click.stop="navigateToVersionForm(`/projects/${project?.projectKey}/versions/${version.id}/edit`)"
+                    >
+                      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                      :disabled="versions.length <= 1 || isVersionDeleting"
+                      :title="versions.length <= 1 ? '最后一个版本不能删除' : '删除版本'"
+                      aria-label="删除版本"
+                      @click.stop="removeVersion(version)"
+                    >
+                      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 7h16" />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                        <path d="M6 7l1 13h10l1-13" />
+                        <path d="M9 7V4h6v3" />
+                      </svg>
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -260,15 +299,6 @@ function previewConfigItems(config: PreviewConfig) {
         <div v-else class="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
           暂无项目版本。请先创建一个版本，Bug 提交时会使用版本的目标分支运行 Agent。
         </div>
-
-        <form class="mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px] gap-3 rounded-lg bg-slate-50 p-4 max-lg:grid-cols-1" @submit.prevent="submitVersion">
-          <input v-model.trim="versionForm.name" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="版本名称，例如：v1.0" />
-          <input v-model.trim="versionForm.targetBranch" class="rounded-md border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" required placeholder="目标分支，例如：main 或 release/v1.0" />
-          <BaseButton type="submit" variant="primary" :disabled="isVersionSubmitting">
-            新增版本
-          </BaseButton>
-          <textarea v-model.trim="versionForm.description" class="col-span-3 min-h-18 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 max-lg:col-span-1" placeholder="版本说明，可选" />
-        </form>
       </section>
 
       <section class="rounded-lg border border-slate-200 p-5">

@@ -4,6 +4,7 @@ import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createProject, getProject, updateProject } from '../../../api/projects';
+import { useMessage } from '../../../composables/useMessage';
 import type { PreviewConfig, PreviewConfigForm, PreviewProvider, ProjectPayload } from '../../../types/projects';
 import ProjectForm from '../components/ProjectForm.vue';
 
@@ -13,6 +14,7 @@ const isSubmitting = ref(false);
 const isLoading = ref(false);
 const errorMessage = ref('');
 const validationCommandsText = ref('');
+const message = useMessage();
 
 const previewForm = reactive<PreviewConfigForm>({
   enabled: false,
@@ -79,6 +81,7 @@ async function submitProject() {
     const savedProject = isEdit.value
       ? await updateProject(projectKey.value, payload)
       : await createProject({ ...payload, projectKey: form.projectKey });
+    message.showMessage(isEdit.value ? '项目保存成功' : '项目新增成功', 'success');
     void router.push(`/projects/${savedProject.projectKey}`);
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '项目保存失败';

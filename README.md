@@ -157,18 +157,18 @@ pnpm build:web
 
 ## Phase 4 交付内容
 
-- 实现 `POST /api/bugs/:id/start-agent` 手动触发 Mock Agent。
+- 实现 `POST /api/bugs/:id/start-agent` 手动触发 Agent。
 - 实现 `GET /api/bugs/:id/runs` 查询 AgentRun 历史记录。
-- 后端异步执行 Mock Runner，不阻塞 HTTP 请求。
+- 后端异步执行 Agent Runner，不阻塞 HTTP 请求。
 - Bug 状态从 `PENDING` 或 `FAILED` 进入 `PROCESSING`。
-- Mock 成功后更新为 `PENDING_QA`，该状态在 UI 层展示为待验收。
-- Mock 失败后更新为 `FAILED`，并保存错误信息。
-- 前端详情页支持启动成功/失败 Mock Agent，并轮询展示执行日志。
+- Agent 成功后更新为 `PENDING_QA`，该状态在 UI 层展示为待验收。
+- Agent 失败后更新为 `FAILED`，并保存错误信息。
+- 前端详情页支持启动 Agent，并轮询展示执行日志。
 
 ## Phase 5 交付内容
 
 - 实现 `GET /api/bugs/:id/events` SSE 事件接口。
-- 增加 `AgentEventsService`，在 Mock Agent 创建、日志追加、状态完成时广播事件。
+- 增加 `AgentEventsService`，在 Agent 创建、日志追加、状态完成时广播事件。
 - 前端详情页使用 `EventSource` 订阅执行事件。
 - 移除 Phase 4 轮询刷新，任务完成后自动关闭 SSE 连接。
 - 详情页继续通过历史 `AgentRun.logs` 支持刷新后查看日志。
@@ -181,7 +181,6 @@ pnpm build:web
 - 执行 `git clone`、`git checkout {targetBranch}` 和 `git checkout -B {fixBranch}`。
 - 将实际仓库工作区路径保存到 `AgentRun.workspacePath`。
 - clone 或 checkout 失败时更新 `AgentRun` 和 `Bug` 为 `FAILED`。
-- Phase 6 阶段仍使用 Mock Runner，不调用真实 Codex CLI。
 
 ## Phase 7 交付内容
 
@@ -192,7 +191,7 @@ pnpm build:web
 - 将 Codex 输出持续写入 `AgentRun.logs` 并通过 SSE 推送。
 - 将 `--output-last-message` 内容保存到 `Bug.agentSummary`。
 - 前端详情页增加“真实 Codex 执行”入口。
-- Mock Runner 保留为可演示兜底。
+- 已移除模拟执行入口，统一使用真实 Codex 执行链路。
 
 ## Phase 8 交付内容
 
@@ -212,7 +211,7 @@ pnpm build:web
 - 执行 `git push -u origin {fixBranch}` 推送修复分支。
 - GitHub/GitLab 远程地址生成 PR 创建链接。
 - 非 GitHub/GitLab 远程地址写入 `branch:{fixBranch}` 作为可追踪分支标识。
-- 成功后将真实 PR/分支链接写入 `Bug.prUrl`，不再写 mock PR 链接。
+- 成功后将真实 PR/分支链接写入 `Bug.prUrl`，不再写 模拟 PR 链接。
 
 ## Phase 10 交付内容
 
@@ -228,7 +227,7 @@ pnpm build:web
 - 新增编辑页，接入 `PATCH /api/bugs/:id`，支持待处理、失败或验收不通过状态修改 Bug 基础信息。
 - 后端新增 `POST /api/bugs/:id/cancel` 和 `DELETE /api/bugs/:id`，禁止删除 `PROCESSING`，删除时会级联删除运行记录并清理 `/tmp/autofix/{bugId}` 本地工作区。
 - 前端详情页默认只展示主按钮“开始自动修复”，默认调用真实 `CODEX` Runner。
-- 增加 `VITE_ENABLE_MOCK_AGENT=true` 调试开关，开启后才展示 Mock 成功/失败入口。
+- 已移除前端模拟成功/失败调试入口，启动自动修复统一调用真实 Codex Agent。
 - 列表页仅保留缺陷标题、单一状态和必要处理人信息，项目/分支信息留待项目上下文中展示。
 - 详情页操作区改为固定宽度操作面板，长链接和日志使用截断或滚动，避免按钮和长文本撑开布局。
 - 列表操作栏改为 SVG 图标按钮，避免文字按钮导致列宽不足和换行。

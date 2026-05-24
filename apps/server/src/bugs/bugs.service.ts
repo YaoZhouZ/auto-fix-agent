@@ -109,9 +109,6 @@ export class BugsService {
     }
 
     if (updateBugDto.assigneeId !== undefined) {
-      if (currentUser.role !== UserRole.ADMIN) {
-        throw new ForbiddenException('只有管理员可以修改经办人');
-      }
       await this.ensureAssignableUser(updateBugDto.assigneeId || null);
       updateData.assigneeId = updateBugDto.assigneeId || null;
     }
@@ -229,10 +226,6 @@ export class BugsService {
 
 
   async assign(id: string, assignBugDto: AssignBugDto, currentUser: AuthUser) {
-    if (currentUser.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('只有管理员可以修改经办人');
-    }
-
     const assigneeId = assignBugDto.assigneeId || null;
 
     await this.ensureAssignableUser(assigneeId);

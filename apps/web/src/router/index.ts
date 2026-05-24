@@ -9,7 +9,7 @@ import DashboardPage from '../features/dashboard/pages/DashboardPage.vue';
 import ProjectDetailPage from '../features/projects/pages/ProjectDetailPage.vue';
 import ProjectFormPage from '../features/projects/pages/ProjectFormPage.vue';
 import ProjectListPage from '../features/projects/pages/ProjectListPage.vue';
-import ProjectVersionBoardPage from '../features/projects/pages/ProjectVersionBoardPage.vue';
+import ProjectVersionFormPage from '../features/projects/pages/ProjectVersionFormPage.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -49,9 +49,15 @@ export const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/projects/:projectKey/versions/:versionId',
-      name: 'project-version-board',
-      component: ProjectVersionBoardPage,
+      path: '/projects/:projectKey/versions/new',
+      name: 'project-version-create',
+      component: ProjectVersionFormPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/projects/:projectKey/versions/:versionId/edit',
+      name: 'project-version-edit',
+      component: ProjectVersionFormPage,
       meta: { requiresAuth: true },
     },
     {

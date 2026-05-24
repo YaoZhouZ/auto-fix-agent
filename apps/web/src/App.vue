@@ -5,19 +5,30 @@ import MessageBanner from './features/bugs/components/MessageBanner.vue';
 import BugWorkspaceLayout from './features/bugs/components/BugWorkspaceLayout.vue';
 import { useAuth } from './features/auth/composables/useAuth';
 import { useBugWorkspace } from './features/bugs/composables/useBugWorkspace';
+import { useMessage } from './composables/useMessage';
 
 const route = useRoute();
 const auth = useAuth();
 const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
+const message = useMessage();
 const isLoginRoute = computed(() => route.name === 'login');
 const isProjectRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('project'));
 const isDashboardRoute = computed(() => route.name === 'dashboard');
+
+function assignBugToCurrentUser() {
+  const user = auth.currentUser.value;
+  if (!user) {
+    return;
+  }
+
+  void bugWorkspace.assignCurrentBug(user.id);
+}
 </script>
 
 <template>
   <div class="pointer-events-none fixed left-1/2 top-4 z-50 grid w-[min(92vw,420px)] -translate-x-1/2 gap-2">
     <MessageBanner
-      v-for="toast in bugWorkspace.toastMessages.value"
+      v-for="toast in message.messages.value"
       :key="toast.id"
       class="pointer-events-auto"
       :message="toast.message"
@@ -111,12 +122,12 @@ const isDashboardRoute = computed(() => route.name === 'dashboard');
           :bug="bugWorkspace.selectedBug.value"
           :is-loading="bugWorkspace.isLoading.value"
           :is-submitting="bugWorkspace.isSubmitting.value"
-          :enable-mock-agent="bugWorkspace.enableMockAgent"
           :users="bugWorkspace.users.value"
           :current-user="auth.currentUser.value"
           @cancel="bugWorkspace.cancelCurrentBug"
           @delete="bugWorkspace.deleteCurrentBug"
           @assign="bugWorkspace.assignCurrentBug"
+          @assign-to-me="assignBugToCurrentUser"
           @handoff="bugWorkspace.handoffCurrentBug"
           @navigate="bugWorkspace.navigateTo"
           @qa-accept="bugWorkspace.acceptQaResult"

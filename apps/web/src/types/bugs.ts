@@ -81,10 +81,4 @@ export type CreateBugPayload = {
 
 export type UpdateBugPayload = CreateBugPayload;
 
-export type MockAgentResult = 'SUCCESS' | 'FAILED';
-export type AgentRunnerType = 'MOCK' | 'CODEX';
-
-export type StartAgentPayload = {
-  mockResult?: MockAgentResult;
-  runner?: AgentRunnerType;
-};
+export type StartAgentPayload = Record<string, never>;

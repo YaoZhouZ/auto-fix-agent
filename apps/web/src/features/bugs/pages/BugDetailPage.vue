@@ -15,7 +15,6 @@ const props = defineProps<{
   bug: Bug | null;
   isLoading: boolean;
   isSubmitting: boolean;
-  enableMockAgent: boolean;
   users: AuthUser[];
   currentUser: AuthUser | null;
 }>();
@@ -28,8 +27,9 @@ const emit = defineEmits<{
   qaReject: [feedback: string];
   resolve: [];
   assign: [assigneeId: string | null];
+  assignToMe: [];
   handoff: [detail?: string];
-  startAgent: [runner?: 'MOCK' | 'CODEX', mockResult?: 'SUCCESS' | 'FAILED'];
+  startAgent: [];
 }>();
 
 const qaFeedback = ref('');
@@ -60,7 +60,7 @@ const canCancelBug = computed(() => Boolean(props.bug && !isAgentProcessing.valu
 const canResolveManually = computed(() => Boolean(props.bug && !isAgentProcessing.value && !['RESOLVED', 'CANCELED'].includes(props.bug.status)));
 const canDeleteBug = computed(() => Boolean(props.bug && !isAgentProcessing.value));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
-const canManageAssignee = computed(() => props.currentUser?.role === 'ADMIN' && props.users.length > 0 && !props.isSubmitting);
+const canManageAssignee = computed(() => Boolean(props.currentUser) && props.users.length > 0 && !props.isSubmitting);
 const breadcrumbItems = computed(() => {
   if (!props.bug) {
     return [{ label: '项目管理', to: '/projects' }, { label: 'Bug 详情' }];
@@ -266,13 +266,6 @@ function openRunLogs(run: AgentRun) {
             <BaseButton v-if="canDeleteBug" variant="danger" :disabled="isSubmitting" @click="confirmDelete">
               删除 Bug
             </BaseButton>
-            <span v-if="enableMockAgent && canStartAgent" class="mx-1 h-6 w-px bg-slate-200" aria-hidden="true" />
-            <BaseButton v-if="enableMockAgent && canStartAgent" variant="warning" size="sm" :disabled="isSubmitting" @click="emit('startAgent', 'MOCK', 'SUCCESS')">
-              Mock 成功
-            </BaseButton>
-            <BaseButton v-if="enableMockAgent && canStartAgent" variant="danger" size="sm" :disabled="isSubmitting" @click="emit('startAgent', 'MOCK', 'FAILED')">
-              Mock 失败
-            </BaseButton>
           </div>
         </div>
 
@@ -285,11 +278,24 @@ function openRunLogs(run: AgentRun) {
             </dd>
           </div>
           <div class="rounded-lg bg-slate-50 p-4">
-            <dt class="text-xs text-slate-500 font-medium">经办人</dt>
+            <dt class="flex items-center justify-between gap-2 text-xs text-slate-500 font-medium">
+              <span>经办人</span>
+              <button
+                v-if="currentUser && canManageAssignee"
+                type="button"
+                class="rounded-md px-2 py-0.5 text-xs text-brand-600 font-medium transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+                :disabled="isSubmitting || bug.assigneeId === currentUser.id"
+                @click="emit('assignToMe')"
+              >
+                分配给我
+              </button>
+            </dt>
             <dd class="mt-2">
-              <div v-if="canManageAssignee" class="flex items-center gap-2">
+              <div v-if="canManageAssignee" class="flex min-w-0 items-center gap-2">
                 <UserAvatar :user="bug.assignee" size="sm" />
                 <BaseSelect
+                  class="min-w-34 flex-1"
+                  size="sm"
                   :model-value="bug.assigneeId || ''"
                   :options="assigneeOptions"
                   :disabled="isSubmitting"

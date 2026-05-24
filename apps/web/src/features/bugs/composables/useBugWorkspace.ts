@@ -3,14 +3,12 @@ import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updateBugStatus } from '../../../api/bugs';
 import { listActiveProjectVersions, listProjectVersions, listProjects } from '../../../api/projects';
 import { listUsers } from '../../../api/users';
+import { useMessage } from '../../../composables/useMessage';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
-import type { AgentRunnerType, Bug, BugFailureReason, BugListScope, BugStatus, CreateBugPayload, MockAgentResult, UpdateBugPayload } from '../../../types/bugs';
+import type { Bug, BugFailureReason, BugListScope, BugStatus, CreateBugPayload, UpdateBugPayload } from '../../../types/bugs';
 
 type BugWorkspaceView = 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
-type ToastTone = 'success' | 'error';
-type ToastMessage = { id: string; message: string; tone: ToastTone };
-
 type AgentSseEvent = {
   type: 'snapshot' | 'run-created' | 'log' | 'status' | 'finished';
   bugId: string;
@@ -34,7 +32,7 @@ const defaultForm: CreateBugPayload = {
   maxRetries: 3,
 };
 
-const enableMockAgent = import.meta.env.VITE_ENABLE_MOCK_AGENT === 'true';
+const lastProjectVersionKeyPrefix = 'autofix:last-project-version:';
 
 export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: Ref<string> }) {
   const bugs = ref<Bug[]>([]);
@@ -51,8 +49,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   const router = useRouter();
   const isLoading = ref(false);
   const isSubmitting = ref(false);
-  const toastMessages = ref<ToastMessage[]>([]);
-  const toastTimers = new Map<string, number>();
+  const message = useMessage();
   const form = reactive<CreateBugPayload>({ ...defaultForm });
   let eventSource: EventSource | undefined;
 
@@ -117,8 +114,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   onUnmounted(() => {
     closeEventSource();
-    toastTimers.forEach((timer) => window.clearTimeout(timer));
-    toastTimers.clear();
+
   });
 
   function syncBugListQueryFromRoute() {
@@ -141,11 +137,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   function navigateTo(to: string) {
     if (to === '__back__') {
-      if (window.history.length > 1) {
-        router.back();
-      } else {
-        void router.push(buildBugListFallbackPath());
-      }
+      void router.push(buildBugListFallbackPath());
       return;
     }
 
@@ -331,7 +323,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
   }
 
-  async function startAgentRun(runner: AgentRunnerType = 'CODEX', mockResult: MockAgentResult = 'SUCCESS') {
+  async function startAgentRun() {
     if (!selectedBug.value) {
       return;
     }
@@ -340,8 +332,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isSubmitting.value = true;
 
     try {
-      await startAgent(selectedBug.value.id, { runner, mockResult });
-      showToast(runner === 'CODEX' ? '自动修复已启动' : mockResult === 'SUCCESS' ? 'Mock Agent 已启动' : 'Mock Agent 失败场景已启动', 'success');
+      await startAgent(selectedBug.value.id);
+      showToast('自动修复已启动', 'success');
       await loadBugDetail(selectedBug.value.id, false);
     } catch (error) {
       setError(error);
@@ -423,9 +415,15 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
 
     const routeVersionId = typeof route.query.versionId === 'string' ? route.query.versionId : '';
-    const matchedVersion = bugListVersions.value.find((version) => version.id === routeVersionId);
+    const matchedRouteVersion = bugListVersions.value.find((version) => version.id === routeVersionId);
+    const lastVersionId = getLastProjectVersionId(bugListProjectKey.value);
+    const matchedLastVersion = bugListVersions.value.find((version) => version.id === lastVersionId);
     const fallbackVersion = bugListVersions.value[0];
-    bugListVersionId.value = matchedVersion?.id || fallbackVersion?.id || '';
+    bugListVersionId.value = matchedRouteVersion?.id || matchedLastVersion?.id || fallbackVersion?.id || '';
+
+    if (bugListProjectKey.value && bugListVersionId.value) {
+      saveLastProjectVersionId(bugListProjectKey.value, bugListVersionId.value);
+    }
 
     if (bugListVersionId.value && routeVersionId !== bugListVersionId.value) {
       void router.replace({
@@ -498,7 +496,18 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     }
 
     bugListVersionId.value = versionId;
+    if (bugListProjectKey.value && versionId) {
+      saveLastProjectVersionId(bugListProjectKey.value, versionId);
+    }
     void updateBugListRoute();
+  }
+
+  function getLastProjectVersionId(projectKey: string) {
+    return window.localStorage.getItem(`${lastProjectVersionKeyPrefix}${projectKey}`) || '';
+  }
+
+  function saveLastProjectVersionId(projectKey: string, versionId: string) {
+    window.localStorage.setItem(`${lastProjectVersionKeyPrefix}${projectKey}`, versionId);
   }
 
   async function updateBugListRoute() {
@@ -837,30 +846,12 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
   function setError(error: unknown) {
-    const message = error instanceof Error ? error.message : '请求失败，请稍后重试';
-    showToast(message, 'error');
+    const errorText = error instanceof Error ? error.message : '请求失败，请稍后重试';
+    message.showMessage(errorText, 'error');
   }
 
-  function showToast(message: string, tone: ToastTone) {
-    const id = crypto.randomUUID();
-    const nextMessages = [...toastMessages.value, { id, message, tone }].slice(-3);
-    const activeIds = new Set(nextMessages.map((toast) => toast.id));
-
-    toastTimers.forEach((timer, toastId) => {
-      if (!activeIds.has(toastId)) {
-        window.clearTimeout(timer);
-        toastTimers.delete(toastId);
-      }
-    });
-
-    toastMessages.value = nextMessages;
-    toastTimers.set(
-      id,
-      window.setTimeout(() => {
-        toastMessages.value = toastMessages.value.filter((toast) => toast.id !== id);
-        toastTimers.delete(id);
-      }, 2000),
-    );
+  function showToast(text: string, tone: 'success' | 'error') {
+    message.showMessage(text, tone);
   }
 
   return {
@@ -878,8 +869,6 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     currentView,
     isLoading,
     isSubmitting,
-    toastMessages,
-    enableMockAgent,
     navigateTo,
     setBugListScope,
     setBugFailureReason,

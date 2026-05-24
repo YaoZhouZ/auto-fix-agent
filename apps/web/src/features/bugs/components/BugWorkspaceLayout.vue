@@ -137,7 +137,7 @@ function handleDocumentClick(event: MouseEvent) {
       </div>
     </header>
 
-    <main class="h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain">
+    <main id="app-content-scroll" class="h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain">
       <div class="mx-auto max-w-7xl px-6 py-5">
         <slot />
       </div>

@@ -1,4 +1,4 @@
-import type { BugBoardStatus, Project, ProjectBoard, ProjectPayload, ProjectVersion, ProjectVersionPayload, VersionBugBoard } from '../types/projects';
+import type { Project, ProjectBoard, ProjectPayload, ProjectVersion, ProjectVersionPayload } from '../types/projects';
 import { request } from './http';
 
 export function listProjects() {
@@ -46,19 +46,24 @@ export function createProjectVersion(projectKey: string, payload: ProjectVersion
   });
 }
 
-export function updateProjectVersion(projectKey: string, versionId: string, payload: Partial<ProjectVersionPayload>) {
+export function getProjectVersion(projectKey: string, versionId: string) {
+  return request<ProjectVersion>(`/projects/${encodeURIComponent(projectKey)}/versions/${encodeURIComponent(versionId)}`);
+}
+
+export function updateProjectVersion(projectKey: string, versionId: string, payload: ProjectVersionPayload) {
   return request<ProjectVersion>(`/projects/${encodeURIComponent(projectKey)}/versions/${encodeURIComponent(versionId)}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   });
 }
 
+export function deleteProjectVersion(projectKey: string, versionId: string) {
+  return request<ProjectVersion>(`/projects/${encodeURIComponent(projectKey)}/versions/${encodeURIComponent(versionId)}`, {
+    method: 'DELETE',
+  });
+}
+
 
 export function getProjectBoard(projectKey: string) {
   return request<ProjectBoard>(`/projects/${encodeURIComponent(projectKey)}/board`);
-}
-
-export function listProjectVersionBugs(projectKey: string, versionId: string, status: BugBoardStatus = 'ALL') {
-  const query = status === 'ALL' ? '' : `?status=${encodeURIComponent(status)}`;
-  return request<VersionBugBoard>(`/projects/${encodeURIComponent(projectKey)}/versions/${encodeURIComponent(versionId)}/bugs${query}`);
 }

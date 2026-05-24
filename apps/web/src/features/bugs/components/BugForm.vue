@@ -106,11 +106,24 @@ function handleVersionChange(versionId: string) {
         </div>
 
         <div v-if="canSelectAssignee" class="grid gap-2">
-          <label class="text-sm text-slate-700 font-medium" for="bug-assignee">经办人</label>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-sm text-slate-700 font-medium" for="bug-assignee">经办人</label>
+            <button
+              v-if="currentUser"
+              type="button"
+              class="rounded-md px-2 py-0.5 text-xs text-brand-600 font-medium transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+              :disabled="form.assigneeId === currentUser.id"
+              @click="form.assigneeId = currentUser.id"
+            >
+              分配给我
+            </button>
+          </div>
+          <div class="flex min-w-0 items-center gap-2">
             <UserAvatar :user="selectedAssignee" size="sm" />
             <BaseSelect
               v-model="form.assigneeId"
+              class="min-w-34 flex-1"
+              size="sm"
               :options="assigneeOptions"
             />
           </div>

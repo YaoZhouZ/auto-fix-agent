@@ -6,20 +6,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
 import { DeliveryService } from './delivery/delivery.service';
-import { AgentRunnerType, MockAgentResult, StartAgentDto } from './dto/start-agent.dto';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
 import { redactSensitiveText } from './log-redactor';
 import { runCommand, runShellCommand } from './workspace/command-runner';
 import { WorkspaceService } from './workspace/workspace.service';
-
-const MOCK_STEPS = [
-  '接收缺陷单，准备分析上下文',
-  '读取项目配置和目标分支信息',
-  '组装 Codex CLI Prompt',
-  '模拟执行代码定位和修复',
-];
 
 type AgentBug = {
   id: string;
@@ -59,7 +51,7 @@ export class AgentService {
     private readonly previewDeploymentService: PreviewDeploymentService,
   ) {}
 
-  async startMockRun(bugId: string, startAgentDto: StartAgentDto = {}) {
+  async startRun(bugId: string) {
     const bug = await this.prisma.bug.findUnique({ where: { id: bugId } });
 
     if (!bug) {
@@ -82,7 +74,6 @@ export class AgentService {
     const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
     const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
     const runtimeProject = await this.resolveRuntimeProject(bug);
-    const runner = startAgentDto.runner ?? 'MOCK';
     const prompt = this.promptBuilder.build({
       ...bug,
       repoUrl: runtimeProject.repoUrl,
@@ -98,7 +89,7 @@ export class AgentService {
         workspacePath,
         branchName,
         prompt,
-        logs: this.formatLog(`${runner} Runner 任务已创建`),
+        logs: this.formatLog('Codex Runner 任务已创建'),
         changedFiles: [],
       },
     });
@@ -126,7 +117,7 @@ export class AgentService {
       bugId: bug.id,
       runId: run.id,
       status: AgentRunStatus.RUNNING,
-      message: `${runner} Runner 任务已创建`,
+      message: 'Codex Runner 任务已创建',
     });
 
     void this.runAgent({
@@ -135,8 +126,6 @@ export class AgentService {
       branchName,
       prompt,
       runtimeProject,
-      runner,
-      mockResult: startAgentDto.mockResult ?? 'SUCCESS',
     });
 
     return run;
@@ -159,8 +148,6 @@ export class AgentService {
     branchName: string;
     prompt: string;
     runtimeProject: RuntimeProject;
-    runner: AgentRunnerType;
-    mockResult: MockAgentResult;
   }) {
     try {
       if (!input.runtimeProject.repoUrl) {
@@ -184,39 +171,20 @@ export class AgentService {
 
       await this.appendRunLog(input.runId, input.bug.id, `工作区已准备完成：${workspace.repoPath}`);
 
-      if (input.runner === 'CODEX') {
-        await this.runCodexAgent({
-          bug: input.bug,
-          runId: input.runId,
-          branchName: input.branchName,
-          workspacePath: workspace.repoPath,
-          prompt: input.prompt,
-          validationCommands: input.runtimeProject.validationCommands,
-          preview: input.runtimeProject.preview,
-          maxAttempts: input.bug.maxRetries,
-        });
-        return;
-      }
-
-      await this.runMockAgent(input.bug.id, input.runId, input.mockResult);
+      await this.runCodexAgent({
+        bug: input.bug,
+        runId: input.runId,
+        branchName: input.branchName,
+        workspacePath: workspace.repoPath,
+        prompt: input.prompt,
+        validationCommands: input.runtimeProject.validationCommands,
+        preview: input.runtimeProject.preview,
+        maxAttempts: input.bug.maxRetries,
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent 执行异常';
       await this.failRun(input.bug.id, input.runId, message);
     }
-  }
-
-  private async runMockAgent(bugId: string, runId: string, mockResult: MockAgentResult) {
-    for (const step of MOCK_STEPS) {
-      await this.sleep(700);
-      await this.appendRunLog(runId, bugId, step);
-    }
-
-    if (mockResult === 'FAILED') {
-      await this.failRun(bugId, runId, 'Mock Agent 模拟失败：验证命令未通过');
-      return;
-    }
-
-    await this.completeMockRun(bugId, runId, 'Mock Agent 已完成缺陷分析、代码修复和验证。');
   }
 
   private async runCodexAgent(input: {
@@ -345,49 +313,6 @@ ${lastFailure}
         commitSha: delivery.commitSha,
         reviewUrl: delivery.prUrl,
         previewUrl,
-        qaFeedback: null,
-        agentSummary: redactSensitiveText(summary),
-        failureReason: null,
-        failureDetail: null,
-      },
-    });
-
-    this.agentEvents.emit({
-      type: 'status',
-      bugId,
-      runId,
-      status: BugStatus.PENDING_QA,
-      message: summary,
-    });
-
-    this.agentEvents.emit({
-      type: 'finished',
-      bugId,
-      runId,
-      status: AgentRunStatus.SUCCESS,
-      message: summary,
-    });
-  }
-
-  private async completeMockRun(bugId: string, runId: string, summary: string) {
-    await this.appendRunLog(runId, bugId, summary);
-    await this.prisma.agentRun.update({
-      where: { id: runId },
-      data: {
-        status: AgentRunStatus.SUCCESS,
-        changedFiles: await this.collectChangedFiles(runId),
-        finishedAt: new Date(),
-      },
-    });
-    await this.prisma.bug.update({
-      where: { id: bugId },
-      data: {
-        status: BugStatus.PENDING_QA,
-        manualProcessing: false,
-        prUrl: null,
-        branchName: null,
-        commitSha: null,
-        reviewUrl: null,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
         failureReason: null,
