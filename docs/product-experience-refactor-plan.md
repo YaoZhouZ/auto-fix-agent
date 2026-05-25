@@ -461,6 +461,18 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 - 样式优先使用 UnoCSS 原子类，不再维护大块全局业务 CSS。
 
 
+
+## Agent 依赖准备策略
+
+为避免每次修复因缺少 `node_modules` 导致验证命令失败，Agent 在 clone 并创建修复分支后、Codex 执行前会自动准备依赖：
+
+- 仅在目标仓库存在 lockfile 时执行自动安装，支持 `pnpm-lock.yaml`、`package-lock.json`、`npm-shrinkwrap.json`、`yarn.lock`、`bun.lock` 和 `bun.lockb`。
+- pnpm/npm/yarn 会使用 `/tmp/autofix-dependency-cache` 下的共享缓存，降低重复下载和磁盘成本；每个工作区仍只保留当前运行需要的 `node_modules`。
+- 未检测到 lockfile 时不 fallback 到 `npm install`，避免生成新的锁文件污染修复分支。
+- 依赖安装后会检查 `git status --porcelain`，如产生非忽略文件变更会先回滚并记录日志，确保后续 diff 只来自 Codex 修复。
+- 如果 `node_modules` 被 Git 跟踪或未被忽略导致出现在变更中，会直接失败并提示先修正目标仓库 `.gitignore`。
+- 可通过 `AUTOFIX_DEPENDENCY_INSTALL_TIMEOUT_MS` 配置安装超时，默认 10 分钟；可通过 `AUTOFIX_SKIP_DEPENDENCY_PREPARE=1` 临时跳过依赖准备。
+
 ## 分支修复与预览验收闭环
 
 本轮已将交付语义调整为“修复分支 + 预览验收 + 验收后合并”：
@@ -470,6 +482,8 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 - 测试点击“验收通过并合并代码”后，接口立即将 Bug 置为 `PROCESSING`，后台异步执行 fetch、checkout、pull、merge、最终验证、push 和清理。
 - 合并日志通过现有 SSE 持续推送，前端不再等待 HTTP 长请求完成。
 - 合并成功后 Bug 进入 `RESOLVED`，清理本地工作区、远端修复分支和预览产物；预览清理失败只记录日志，不阻断验收闭环。
+- 如果项目仓库配置为本地非裸仓库，平台会先更新本地项目仓库，再继续推送该仓库的 upstream，确保开发人员能从真实远端同步自动修复代码。
+- 如果推送目标分支或本地仓库 upstream 时发现远端已有新提交，平台会先 fetch 并合并最新远端；若产生冲突，则复用 AI 冲突修复流程，验证通过后再重试推送。
 - 合并失败、冲突无法修复、验证失败或 push 失败时，Bug 进入 `FAILED` 并写入结构化失败原因和日志，避免误标记为已解决。
 - 若预览部署失败，系统会将本次 Agent 标记失败，并尽量删除已推送的远端修复分支，避免遗留无效分支。
 

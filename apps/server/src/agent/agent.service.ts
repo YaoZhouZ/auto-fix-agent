@@ -11,6 +11,7 @@ import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
 import { redactSensitiveText } from './log-redactor';
 import { runCommand, runShellCommand } from './workspace/command-runner';
+import { DependencyPreparationService } from './workspace/dependency-preparation.service';
 import { WorkspaceService } from './workspace/workspace.service';
 
 type AgentBug = {
@@ -45,6 +46,7 @@ export class AgentService {
     private readonly agentEvents: AgentEventsService,
     private readonly projectsService: ProjectsService,
     private readonly workspaceService: WorkspaceService,
+    private readonly dependencyPreparation: DependencyPreparationService,
     private readonly promptBuilder: PromptBuilderService,
     private readonly codexExecRunner: CodexExecRunnerService,
     private readonly deliveryService: DeliveryService,
@@ -170,6 +172,10 @@ export class AgentService {
       });
 
       await this.appendRunLog(input.runId, input.bug.id, `工作区已准备完成：${workspace.repoPath}`);
+      await this.dependencyPreparation.prepare({
+        workspacePath: workspace.repoPath,
+        onLog: (message) => this.appendRunLog(input.runId, input.bug.id, message),
+      });
 
       await this.runCodexAgent({
         bug: input.bug,
@@ -500,6 +506,10 @@ ${lastFailure}
   private inferLogStage(message: string) {
     if (/工作区|clone|checkout|branch/.test(message)) {
       return '准备工作区';
+    }
+
+    if (/依赖|install|node_modules|package|lockfile/.test(message)) {
+      return '依赖准备';
     }
 
     if (/Codex|AI|修复尝试|代码变更/.test(message)) {

@@ -9,6 +9,7 @@ import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { PreviewAdapterService } from './preview/preview-adapter.service';
 import { PreviewDeploymentService } from './preview/preview-deployment.service';
 import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
+import { DependencyPreparationService } from './workspace/dependency-preparation.service';
 import { WorkspaceService } from './workspace/workspace.service';
 
 @Module({
@@ -18,6 +19,7 @@ import { WorkspaceService } from './workspace/workspace.service';
     DeliveryService,
     MergeDeliveryService,
     MergeConflictFixService,
+    DependencyPreparationService,
     WorkspaceService,
     PromptBuilderService,
     PreviewDeploymentService,
