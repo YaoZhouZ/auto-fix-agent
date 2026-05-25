@@ -31,6 +31,13 @@ async function loadProjects() {
 function navigateTo(path: string) {
   void router.push(path);
 }
+
+function openProject(project: Project) {
+  const targetPath = project.versionCount > 0
+    ? `/bugs?projectKey=${project.projectKey}`
+    : `/projects/${project.projectKey}`;
+  navigateTo(targetPath);
+}
 </script>
 
 <template>
@@ -58,8 +65,8 @@ function navigateTo(path: string) {
         class="group cursor-pointer rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-200 hover:shadow-md"
         role="button"
         tabindex="0"
-        @click="navigateTo(`/bugs?projectKey=${project.projectKey}`)"
-        @keydown.enter="navigateTo(`/bugs?projectKey=${project.projectKey}`)"
+        @click="openProject(project)"
+        @keydown.enter="openProject(project)"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">

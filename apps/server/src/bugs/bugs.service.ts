@@ -2,11 +2,14 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugFailureReason, BugStatus, Prisma, UserRole } from '@prisma/client';
+import { AgentEventsService } from '../agent/agent-events.service';
 import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
+import { redactSensitiveText } from '../agent/log-redactor';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AuthUser } from '../auth/auth.service';
+import { classifyFailureReason } from './failure-reason';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { BugFailureReasonFilter, BugListScope } from './dto/list-bugs-query.dto';
@@ -18,6 +21,7 @@ import { UpdateBugDto } from './dto/update-bug.dto';
 export class BugsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly agentEvents: AgentEventsService,
     private readonly projectsService: ProjectsService,
     private readonly previewDeploymentService: PreviewDeploymentService,
     private readonly mergeDeliveryService: MergeDeliveryService,
@@ -191,17 +195,99 @@ export class BugsService {
       throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
     }
 
-    await this.mergeDeliveryService.mergeAcceptedBug(bug);
-
     await this.prisma.bug.update({
       where: { id },
-      data: {
-        status: BugStatus.RESOLVED,
-        qaFeedback: null,
-      },
+      data: { status: BugStatus.PROCESSING },
     });
 
+    this.agentEvents.emit({
+      type: 'status',
+      bugId: id,
+      status: BugStatus.PROCESSING,
+      message: '验收已通过，开始后台合并代码',
+    });
+
+    void this.completeAcceptedBugMerge(bug);
+
     return this.findOne(id);
+  }
+
+
+  private async completeAcceptedBugMerge(bug: Bug) {
+    try {
+      await this.mergeDeliveryService.mergeAcceptedBug(bug);
+      await this.cleanupAcceptedBugPreview(bug);
+      await this.prisma.bug.update({
+        where: { id: bug.id },
+        data: {
+          status: BugStatus.RESOLVED,
+          previewUrl: null,
+          qaFeedback: null,
+          failureReason: null,
+          failureDetail: null,
+        },
+      });
+      this.agentEvents.emit({
+        type: 'finished',
+        bugId: bug.id,
+        status: BugStatus.RESOLVED,
+        message: '代码已合并到目标分支，Bug 已解决',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '验收通过后自动合并失败';
+      await this.prisma.bug.update({
+        where: { id: bug.id },
+        data: {
+          status: BugStatus.FAILED,
+          failureReason: classifyFailureReason(message),
+          failureDetail: message,
+        },
+      });
+      this.agentEvents.emit({
+        type: 'finished',
+        bugId: bug.id,
+        status: BugStatus.FAILED,
+        message,
+      });
+    }
+  }
+
+  private async cleanupAcceptedBugPreview(bug: Bug) {
+    try {
+      const runtimeProject = await this.projectsService.resolveRuntimeConfig({
+        projectKey: bug.projectKey,
+        repoUrl: bug.repoUrl,
+        targetBranch: bug.targetBranch,
+        projectVersionId: bug.projectVersionId,
+      });
+      await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);
+      await this.appendLatestRunLog(bug.id, '已清理测试预览产物');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '预览产物清理失败';
+      await this.appendLatestRunLog(bug.id, `预览产物清理失败，需人工检查：${message}`);
+    }
+  }
+
+  private async appendLatestRunLog(bugId: string, message: string) {
+    const run = await this.prisma.agentRun.findFirst({
+      where: { bugId },
+      orderBy: { startedAt: 'desc' },
+    });
+    if (!run) {
+      return;
+    }
+
+    const logLine = `[${new Date().toISOString()}] ${redactSensitiveText(message)}\n`;
+    await this.prisma.agentRun.update({
+      where: { id: run.id },
+      data: { logs: `${run.logs}${logLine}` },
+    });
+    this.agentEvents.emit({
+      type: 'log',
+      bugId,
+      runId: run.id,
+      message: logLine,
+    });
   }
 
   async rejectQa(id: string, rejectQaDto: RejectQaDto) {
@@ -443,6 +529,7 @@ export class BugsService {
       },
     };
   }
+
 
   private async cleanupBugArtifacts(bug: Bug) {
     const runtimeProject = await this.projectsService.resolveRuntimeConfig({

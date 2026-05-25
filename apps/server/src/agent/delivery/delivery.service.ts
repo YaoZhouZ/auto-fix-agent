@@ -12,7 +12,7 @@ type DeliverInput = {
 export type DeliveryResult = {
   changedFiles: string[];
   commitSha: string;
-  prUrl: string;
+  branchUrl: string;
 };
 
 @Injectable()
@@ -43,12 +43,12 @@ export class DeliveryService {
     });
 
     const commitSha = (await runCommand('git', ['rev-parse', 'HEAD'], { cwd: input.workspacePath })).stdout.trim();
-    const prUrl = await this.pushAndBuildPrUrl(input.workspacePath, input.branchName);
+    const branchUrl = await this.pushAndBuildBranchUrl(input.workspacePath, input.branchName);
 
     return {
       changedFiles,
       commitSha,
-      prUrl,
+      branchUrl,
     } satisfies DeliveryResult;
   }
 
@@ -56,23 +56,27 @@ export class DeliveryService {
     return `fix: ${input.bugTitle} (${input.bugId.slice(0, 8)})`;
   }
 
-  private async pushAndBuildPrUrl(workspacePath: string, branchName: string) {
+  async deleteRemoteBranch(workspacePath: string, branchName: string) {
+    await runCommand('git', ['push', 'origin', '--delete', branchName], { cwd: workspacePath });
+  }
+
+  private async pushAndBuildBranchUrl(workspacePath: string, branchName: string) {
     const remoteUrl = (await runCommand('git', ['remote', 'get-url', 'origin'], { cwd: workspacePath })).stdout.trim();
 
     await runCommand('git', ['push', '-u', 'origin', branchName], { cwd: workspacePath });
 
-    return this.buildPrUrl(remoteUrl, branchName);
+    return this.buildBranchUrl(remoteUrl, branchName);
   }
 
-  private buildPrUrl(remoteUrl: string, branchName: string) {
+  private buildBranchUrl(remoteUrl: string, branchName: string) {
     const githubPath = this.parseGithubPath(remoteUrl);
     if (githubPath) {
-      return `https://github.com/${githubPath}/compare/${encodeURIComponent(branchName)}?expand=1`;
+      return `https://github.com/${githubPath}/tree/${encodeURIComponent(branchName)}`;
     }
 
     const gitlabPath = this.parseGitlabPath(remoteUrl);
     if (gitlabPath) {
-      return `https://gitlab.com/${gitlabPath}/-/merge_requests/new?merge_request[source_branch]=${encodeURIComponent(branchName)}`;
+      return `https://gitlab.com/${gitlabPath}/-/tree/${encodeURIComponent(branchName)}`;
     }
 
     return `branch:${branchName}`;

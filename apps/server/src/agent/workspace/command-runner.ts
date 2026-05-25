@@ -3,6 +3,7 @@ import { redactSensitiveText } from '../log-redactor';
 
 type RunCommandOptions = {
   cwd?: string;
+  timeoutMs?: number;
 };
 
 type RunCommandResult = {
@@ -20,6 +21,15 @@ export function runCommand(command: string, args: string[], options: RunCommandO
 
     let stdout = '';
     let stderr = '';
+    let timedOut = false;
+    let killTimer: NodeJS.Timeout | null = null;
+    const timeout = options.timeoutMs
+      ? setTimeout(() => {
+          timedOut = true;
+          child.kill('SIGTERM');
+          killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+        }, options.timeoutMs)
+      : null;
 
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString();
@@ -29,8 +39,28 @@ export function runCommand(command: string, args: string[], options: RunCommandO
       stderr += chunk.toString();
     });
 
-    child.on('error', reject);
+    child.on('error', (error) => {
+      if (timeout) {
+        clearTimeout(timeout);
+      }
+      if (killTimer) {
+        clearTimeout(killTimer);
+      }
+      reject(error);
+    });
     child.on('close', (code) => {
+      if (timeout) {
+        clearTimeout(timeout);
+      }
+      if (killTimer) {
+        clearTimeout(killTimer);
+      }
+
+      if (timedOut) {
+        reject(new Error(redactSensitiveText(`${command} ${args.join(' ')} timed out after ${options.timeoutMs}ms`)));
+        return;
+      }
+
       if (code === 0) {
         resolve({ stdout, stderr });
         return;

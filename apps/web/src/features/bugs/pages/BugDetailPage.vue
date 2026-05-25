@@ -73,6 +73,8 @@ const breadcrumbItems = computed(() => {
   ];
 });
 const qaStageSteps = computed(() => buildStageSteps(props.bug));
+const latestSuccessfulRun = computed(() => props.bug?.runs?.find((run) => run.status === 'SUCCESS') || props.bug?.runs?.[0] || null);
+const latestChangedFiles = computed(() => normalizeChangedFiles(latestSuccessfulRun.value?.changedFiles));
 const isLogModalOpen = computed({
   get: () => selectedRun.value !== null,
   set: (value: boolean) => {
@@ -130,7 +132,7 @@ function confirmQaAccept() {
     return;
   }
 
-  const confirmed = window.confirm('确认验收通过？通过后系统会自动合并修复分支到目标分支，合并成功后 Bug 将进入已完成状态。');
+  const confirmed = window.confirm('系统将把当前修复分支合并到目标分支，合并成功后 Bug 自动关闭。确认继续？');
   if (!confirmed) {
     return;
   }
@@ -145,6 +147,22 @@ function applyQaRejectTemplate(template: string) {
   }
 
   qaFeedback.value = `${qaFeedback.value.trim()}\n\n${template}`;
+}
+
+function normalizeChangedFiles(value: unknown) {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  }
+
+  if (typeof value === 'string') {
+    try {
+      return normalizeChangedFiles(JSON.parse(value));
+    } catch {
+      return value.split('\n').map((item) => item.trim()).filter(Boolean);
+    }
+  }
+
+  return [];
 }
 
 function buildStageSteps(bug: Bug | null) {
@@ -381,15 +399,6 @@ function openRunLogs(run: AgentRun) {
               <dt class="text-xs text-slate-500 font-medium">提交 SHA</dt>
               <dd class="mt-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-slate-700" :title="bug.commitSha || ''">{{ bug.commitSha || '暂无' }}</dd>
             </div>
-            <div>
-              <dt class="text-xs text-slate-500 font-medium">代码 Review / PR 创建链接</dt>
-              <dd class="mt-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm" :title="bug.reviewUrl || bug.prUrl || ''">
-                <a v-if="bug.reviewUrl || bug.prUrl" class="text-brand-600 hover:text-brand-700" :href="bug.reviewUrl || bug.prUrl || undefined" target="_blank" rel="noreferrer">
-                  {{ bug.reviewUrl || bug.prUrl }}
-                </a>
-                <span v-else class="text-slate-500">暂无</span>
-              </dd>
-            </div>
             <div v-if="!isManualIntervention">
               <dt class="text-xs text-slate-500 font-medium">测试验收页面</dt>
               <dd class="mt-2">
@@ -402,7 +411,7 @@ function openRunLogs(run: AgentRun) {
                 >
                   打开验收页面
                 </a>
-                <span v-else class="text-sm text-amber-600">等待 Agent 生成验收链接</span>
+                <span v-else class="text-sm text-slate-500">{{ bug.status === 'RESOLVED' ? '验收完成，预览产物已清理' : '等待 Agent 生成验收链接' }}</span>
               </dd>
             </div>
           </dl>
@@ -445,6 +454,16 @@ function openRunLogs(run: AgentRun) {
             {{ bug.agentSummary }}
           </div>
           <div v-if="bug.status === 'PENDING_QA'" class="mt-4 grid gap-3">
+            <div v-if="bug.agentSummary" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <p class="text-xs text-slate-500 font-medium">Agent 修复摘要</p>
+              <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700 leading-6">{{ bug.agentSummary }}</p>
+            </div>
+            <div v-if="latestChangedFiles.length" class="rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <p class="text-xs text-slate-500 font-medium">修改文件</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <span v-for="file in latestChangedFiles" :key="file" class="max-w-full truncate rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600" :title="file">{{ file }}</span>
+              </div>
+            </div>
             <a
               v-if="bug.previewUrl"
               class="inline-flex items-center justify-center rounded-md bg-brand-600 px-4 py-2.5 text-sm text-white font-semibold hover:bg-brand-700"
@@ -454,8 +473,8 @@ function openRunLogs(run: AgentRun) {
             >
               打开验收页面
             </a>
-            <BaseButton variant="success" :disabled="isSubmitting" @click="confirmQaAccept">
-              验收通过并自动合并
+            <BaseButton variant="success" :disabled="isSubmitting || !bug.previewUrl" @click="confirmQaAccept">
+              验收通过并合并代码
             </BaseButton>
             <div class="rounded-lg bg-slate-50 p-3">
               <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>

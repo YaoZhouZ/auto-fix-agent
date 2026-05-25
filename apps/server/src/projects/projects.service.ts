@@ -26,6 +26,7 @@ export type ProjectView = RuntimeProjectConfig & {
   name: string;
   description: string | null;
   defaultEnvironment: string | null;
+  versionCount: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -49,7 +50,10 @@ export class ProjectsService {
   }
 
   async list() {
-    const projects = await this.prisma.project.findMany({ orderBy: { createdAt: 'desc' } });
+    const projects = await this.prisma.project.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { _count: { select: { versions: true } } },
+    });
     return projects.map((project) => this.fromDatabase(project));
   }
 
@@ -363,7 +367,7 @@ export class ProjectsService {
     return value === undefined || value === null ? Prisma.JsonNull : value as Prisma.InputJsonValue;
   }
 
-  private fromDatabase(project: Project): ProjectView {
+  private fromDatabase(project: Project & { _count?: { versions: number } }): ProjectView {
     return {
       id: project.id,
       projectKey: project.projectKey,
@@ -372,6 +376,7 @@ export class ProjectsService {
       repoUrl: project.repoUrl,
       defaultBranch: project.defaultBranch,
       defaultEnvironment: project.defaultEnvironment,
+      versionCount: project._count?.versions ?? 0,
       validationCommands: this.readStringArray(project.validationCommands),
       preview: this.readPreviewConfig(project.previewConfig),
       createdAt: project.createdAt,

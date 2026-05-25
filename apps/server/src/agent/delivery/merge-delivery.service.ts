@@ -6,7 +6,7 @@ import { ProjectsService } from '../../projects/projects.service';
 import { redactSensitiveText } from '../log-redactor';
 import { AgentEventsService } from '../agent-events.service';
 import { MergeConflictFixService } from './merge-conflict-fix.service';
-import { runCommand } from '../workspace/command-runner';
+import { runCommand, runShellCommand } from '../workspace/command-runner';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export type MergeDeliveryResult = {
@@ -73,6 +73,7 @@ export class MergeDeliveryService {
 
       const mergeRef = await this.resolveMergeRef(input);
       await this.mergeBranch(input, mergeRef);
+      await this.runValidationCommands(input);
       await this.runGit(input, ['push', 'origin', input.targetBranch], `推送目标分支 ${input.targetBranch}`);
 
       const remoteBranchDeleted = await this.deleteRemoteBranch(input);
@@ -135,6 +136,38 @@ export class MergeDeliveryService {
       });
       await this.appendRunLog(input, `AI 冲突修复成功：attempts=${result.attempts}, files=${result.conflictFiles.join(', ')}`);
     }
+  }
+
+
+  private async runValidationCommands(input: {
+    bugId: string;
+    runId: string;
+    workspacePath: string;
+    validationCommands: string[];
+  }) {
+    if (input.validationCommands.length === 0) {
+      await this.appendRunLog(input, '最终合并未配置验证命令，跳过最小验证');
+      return;
+    }
+
+    for (const command of input.validationCommands) {
+      await this.appendRunLog(input, `最终合并后执行最小验证命令：${command}`);
+      const result = await runShellCommand(command, {
+        cwd: input.workspacePath,
+        timeoutMs: this.mergeValidationTimeoutMs(),
+      });
+      if (result.stdout.trim()) {
+        await this.appendRunLog(input, `[merge-validation:stdout] ${result.stdout.trim()}`);
+      }
+      if (result.stderr.trim()) {
+        await this.appendRunLog(input, `[merge-validation:stderr] ${result.stderr.trim()}`);
+      }
+    }
+  }
+
+
+  private mergeValidationTimeoutMs() {
+    return Number(process.env.AUTOFIX_MERGE_VALIDATION_TIMEOUT_MS ?? 10 * 60 * 1000);
   }
 
   private async resolveMergeRef(input: {

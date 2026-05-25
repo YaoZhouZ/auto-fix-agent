@@ -271,7 +271,7 @@ ${lastFailure}
     });
 
     await this.appendRunLog(runId, bugId, `修复分支已提交：${delivery.commitSha}`);
-    await this.appendRunLog(runId, bugId, `PR 链接/分支：${delivery.prUrl}`);
+    await this.appendRunLog(runId, bugId, `修复分支已推送：${delivery.branchUrl}`);
 
     let previewUrl: string | null = null;
     try {
@@ -287,12 +287,16 @@ ${lastFailure}
         await this.appendRunLog(runId, bugId, log);
       }
       previewUrl = previewResult.previewUrl ?? null;
-      if (previewUrl) {
-        await this.appendRunLog(runId, bugId, `测试验收链接：${previewUrl}`);
+      if (!previewUrl) {
+        throw new Error('预览部署未生成测试验收链接，请检查项目预览配置');
       }
+      await this.appendRunLog(runId, bugId, `测试验收链接：${previewUrl}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : '预览部署失败';
       await this.appendRunLog(runId, bugId, `预览部署失败，未生成验收链接：${message}`);
+      await this.cleanupFailedPreviewBranch(run.workspacePath, branchName, runId, bugId);
+      await this.failRun(bugId, runId, message);
+      return;
     }
 
     await this.prisma.agentRun.update({
@@ -308,10 +312,10 @@ ${lastFailure}
       data: {
         status: BugStatus.PENDING_QA,
         manualProcessing: false,
-        prUrl: delivery.prUrl,
+        prUrl: null,
         branchName,
         commitSha: delivery.commitSha,
-        reviewUrl: delivery.prUrl,
+        reviewUrl: null,
         previewUrl,
         qaFeedback: null,
         agentSummary: redactSensitiveText(summary),
@@ -335,6 +339,17 @@ ${lastFailure}
       status: AgentRunStatus.SUCCESS,
       message: summary,
     });
+  }
+
+
+  private async cleanupFailedPreviewBranch(workspacePath: string, branchName: string, runId: string, bugId: string) {
+    try {
+      await this.deliveryService.deleteRemoteBranch(workspacePath, branchName);
+      await this.appendRunLog(runId, bugId, `预览失败后已删除远端修复分支：${branchName}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '删除远端修复分支失败';
+      await this.appendRunLog(runId, bugId, `预览失败后远端修复分支清理失败，需人工清理：${message}`);
+    }
   }
 
   private async failRun(bugId: string, runId: string, message: string) {

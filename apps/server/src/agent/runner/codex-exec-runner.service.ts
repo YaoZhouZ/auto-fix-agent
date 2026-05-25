@@ -24,6 +24,10 @@ type CodexJsonEvent = {
     type?: string;
     text?: string;
     content?: Array<{ type?: string; text?: string }>;
+    command?: string;
+    exit_code?: number | null;
+    status?: string;
+    changes?: Array<{ path?: string; kind?: string }>;
   };
 };
 
@@ -128,16 +132,62 @@ export class CodexExecRunnerService {
   private formatJsonLine(line: string) {
     try {
       const event = JSON.parse(line) as CodexJsonEvent;
+      const itemType = event.item?.type;
+      const eventType = event.type ?? itemType ?? 'event';
+
+      if (itemType === 'command_execution') {
+        return this.formatCommandExecutionEvent(event);
+      }
+
+      if (itemType === 'file_change') {
+        return this.formatFileChangeEvent(event);
+      }
+
       const content = event.item?.content?.find((item) => item.text)?.text;
       const message = event.message || event.item?.text || content;
 
       if (message) {
-        return `[codex:${event.type ?? event.item?.type ?? 'event'}] ${message}`;
+        return `[codex:${eventType}] ${message}`;
       }
 
-      return `[codex:${event.type ?? 'event'}] ${line}`;
+      return `[codex:${eventType}] ${this.formatEventSummary(event)}`;
     } catch {
       return line;
     }
+  }
+
+  private formatCommandExecutionEvent(event: CodexJsonEvent) {
+    const command = this.compactText(event.item?.command || '未记录命令');
+    const status = event.item?.status || 'unknown';
+    const exitCode = event.item?.exit_code;
+    const exitText = typeof exitCode === 'number' ? `，退出码：${exitCode}` : '';
+    return `[codex:command_execution] 执行命令：${command}（状态：${status}${exitText}，输出已省略）`;
+  }
+
+  private formatFileChangeEvent(event: CodexJsonEvent) {
+    const changes = event.item?.changes || [];
+    if (changes.length === 0) {
+      return '[codex:file_change] 文件变更已完成';
+    }
+
+    const summary = changes
+      .slice(0, 8)
+      .map((change) => `${change.kind ?? 'change'} ${this.normalizeWorkspacePath(change.path ?? '')}`)
+      .join('；');
+    const omitted = changes.length > 8 ? `；另有 ${changes.length - 8} 个文件` : '';
+    return `[codex:file_change] ${summary}${omitted}`;
+  }
+
+  private formatEventSummary(event: CodexJsonEvent) {
+    const status = event.item?.status ? `，状态：${event.item.status}` : '';
+    return `事件：${event.type ?? event.item?.type ?? 'unknown'}${status}`;
+  }
+
+  private normalizeWorkspacePath(path: string) {
+    return path.replace(/.*\/repo\//, '');
+  }
+
+  private compactText(text: string) {
+    return text.replace(/\s+/g, ' ').trim().slice(0, 240);
   }
 }

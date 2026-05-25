@@ -243,8 +243,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     try {
       selectedBug.value = await acceptQa(selectedBug.value.id);
-      showToast('测试验收已通过，修复已合并到目标分支', 'success');
-      closeEventSource();
+      showToast('已开始后台合并代码，请在日志中查看进度', 'success');
+      if (selectedBug.value.status === 'PROCESSING' && !selectedBug.value.manualProcessing) {
+        ensureEventSource(selectedBug.value.id);
+      }
     } catch (error) {
       setError(error);
     } finally {

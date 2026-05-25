@@ -28,6 +28,7 @@ export type Project = {
   description: string | null;
   repoUrl: string;
   defaultEnvironment: string | null;
+  versionCount: number;
   validationCommands: string[];
   preview?: PreviewConfig;
   createdAt: string;
