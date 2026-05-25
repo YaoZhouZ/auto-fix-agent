@@ -5,10 +5,11 @@ export type MessageItem = { id: string; message: string; tone: MessageTone };
 
 const messages = ref<MessageItem[]>([]);
 const timers = new Map<string, number>();
+let fallbackId = 0;
 
 export function useMessage() {
   function showMessage(message: string, tone: MessageTone = 'success') {
-    const id = crypto.randomUUID();
+    const id = createMessageId();
     const nextMessages = [...messages.value, { id, message, tone }].slice(-3);
     const activeIds = new Set(nextMessages.map((item) => item.id));
 
@@ -33,4 +34,13 @@ export function useMessage() {
     messages,
     showMessage,
   };
+}
+
+function createMessageId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  fallbackId += 1;
+  return `message-${Date.now()}-${fallbackId}`;
 }

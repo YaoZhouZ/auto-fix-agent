@@ -3,7 +3,7 @@ import BaseButton from '../../../components/BaseButton.vue';
 import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
 import UserAvatar from '../../../components/UserAvatar.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { bugStatusText } from '../constants';
 import { failureReasonOptions, getFailureReasonLabel } from '../failure';
 import type { Bug, BugFailureReason, BugListScope, BugStatus } from '../../../types/bugs';
@@ -68,12 +68,18 @@ const draggedBugId = ref('');
 const dragOverColumn = ref<BoardColumnKey | ''>('');
 const dragOverTarget = ref('');
 const suppressClick = ref(false);
+const statusOverrides = ref<Record<string, BugStatus>>({});
+
+const effectiveBugs = computed(() => props.bugs.map((bug) => {
+  const status = statusOverrides.value[bug.id];
+  return status ? { ...bug, status } : bug;
+}));
 
 const bugsByColumn = computed(() => Object.fromEntries(
-  boardColumns.map((column) => [column.key, props.bugs.filter((bug) => column.statuses.includes(bug.status))]),
+  boardColumns.map((column) => [column.key, effectiveBugs.value.filter((bug) => column.statuses.includes(bug.status))]),
 ) as Record<BoardColumnKey, Bug[]>);
 
-const draggedBug = computed(() => props.bugs.find((bug) => bug.id === draggedBugId.value) || null);
+const draggedBug = computed(() => effectiveBugs.value.find((bug) => bug.id === draggedBugId.value) || null);
 const versionOptions = computed(() => props.projectVersions.map((version) => ({
   label: `${version.name} · ${version.targetBranch}`,
   value: version.id,
@@ -104,6 +110,28 @@ const scopeFilters: Array<{ label: string; value: BugListScope }> = [
   { label: '指派给我的', value: 'ASSIGNED_TO_ME' },
   { label: '待我验收', value: 'PENDING_QA_ME' },
 ];
+
+
+watch(
+  () => [props.bugs, props.isSubmitting] as const,
+  () => {
+    const nextOverrides = { ...statusOverrides.value };
+    let changed = false;
+
+    for (const [bugId, status] of Object.entries(nextOverrides)) {
+      const bug = props.bugs.find((item) => item.id === bugId);
+      if (!bug || bug.status === status || !props.isSubmitting) {
+        delete nextOverrides[bugId];
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      statusOverrides.value = nextOverrides;
+    }
+  },
+  { deep: true },
+);
 
 function currentProjectName() {
   return props.projects.find((project) => project.projectKey === props.projectKey)?.name || props.projectKey;
@@ -141,10 +169,10 @@ function handleDragStart(event: DragEvent, bug: Bug) {
 }
 
 function handleDragEnd() {
-  draggedBugId.value = '';
-  dragOverColumn.value = '';
-  dragOverTarget.value = '';
   window.setTimeout(() => {
+    draggedBugId.value = '';
+    dragOverColumn.value = '';
+    dragOverTarget.value = '';
     suppressClick.value = false;
   }, 0);
 }
@@ -242,8 +270,8 @@ function navigateBug(bug: Bug) {
   emit('navigate', `/bugs/${bug.id}`);
 }
 
-function handleDropTarget(column: BoardColumn, status: BugStatus) {
-  const bugId = draggedBugId.value;
+function handleDropTarget(event: DragEvent, column: BoardColumn, status: BugStatus) {
+  const bugId = event.dataTransfer?.getData('text/plain') || draggedBugId.value;
   draggedBugId.value = '';
   dragOverColumn.value = '';
   dragOverTarget.value = '';
@@ -256,6 +284,10 @@ function handleDropTarget(column: BoardColumn, status: BugStatus) {
     return;
   }
 
+  statusOverrides.value = {
+    ...statusOverrides.value,
+    [bug.id]: status,
+  };
   emit('statusChange', bug.id, status);
 }
 
@@ -349,7 +381,7 @@ function confirmDelete(bug: Bug) {
               :class="dropTargetClass(column, targetStatus)"
               @dragover.stop.prevent="handleTargetDragOver($event, column, targetStatus)"
               @dragleave.stop="dragOverTarget = ''"
-              @drop.stop.prevent="handleDropTarget(column, targetStatus)"
+              @drop.stop.prevent="handleDropTarget($event, column, targetStatus)"
             >
               {{ dragOverTarget === dropKey(column, targetStatus) ? `松开变为${bugStatusText[targetStatus]}` : `拖到这里变为${bugStatusText[targetStatus]}` }}
             </div>

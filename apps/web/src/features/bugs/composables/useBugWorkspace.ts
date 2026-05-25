@@ -481,6 +481,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     const previousBugs = [...bugs.value];
     bugs.value = bugs.value.map((bug) => bug.id === id ? { ...bug, status } : bug);
+    isSubmitting.value = true;
 
     try {
       const updatedBug = await updateBugStatus(id, status);
@@ -489,6 +490,8 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     } catch (error) {
       bugs.value = previousBugs;
       setError(error);
+    } finally {
+      isSubmitting.value = false;
     }
   }
 

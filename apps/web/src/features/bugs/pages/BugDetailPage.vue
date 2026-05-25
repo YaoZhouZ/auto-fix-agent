@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
 import BaseSelect from '../../../components/BaseSelect.vue';
 import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
@@ -33,8 +33,10 @@ const emit = defineEmits<{
 }>();
 
 const qaFeedback = ref('');
-const selectedRun = ref<AgentRun | null>(null);
+const selectedRunId = ref<string | null>(null);
 const handoffDetail = ref('');
+const logContentRef = ref<HTMLElement | null>(null);
+const shouldFollowLogTail = ref(true);
 
 const assigneeOptions = computed(() => [
   { label: '未指派', value: '' },
@@ -75,11 +77,18 @@ const breadcrumbItems = computed(() => {
 const qaStageSteps = computed(() => buildStageSteps(props.bug));
 const latestSuccessfulRun = computed(() => props.bug?.runs?.find((run) => run.status === 'SUCCESS') || props.bug?.runs?.[0] || null);
 const latestChangedFiles = computed(() => normalizeChangedFiles(latestSuccessfulRun.value?.changedFiles));
+const selectedRun = computed(() => {
+  if (!selectedRunId.value) {
+    return null;
+  }
+
+  return props.bug?.runs?.find((run) => run.id === selectedRunId.value) || null;
+});
 const isLogModalOpen = computed({
-  get: () => selectedRun.value !== null,
+  get: () => selectedRunId.value !== null,
   set: (value: boolean) => {
     if (!value) {
-      selectedRun.value = null;
+      selectedRunId.value = null;
     }
   },
 });
@@ -91,6 +100,32 @@ watch(
     handoffDetail.value = bug?.failureDetail || '';
   },
   { immediate: true },
+);
+
+
+watch(
+  () => selectedRun.value?.logs,
+  async () => {
+    if (!isLogModalOpen.value || !shouldFollowLogTail.value) {
+      return;
+    }
+
+    await nextTick();
+    scrollLogToBottom();
+  },
+);
+
+watch(
+  () => selectedRunId.value,
+  async (runId) => {
+    shouldFollowLogTail.value = true;
+    if (!runId) {
+      return;
+    }
+
+    await nextTick();
+    scrollLogToBottom();
+  },
 );
 
 function submitQaReject() {
@@ -237,8 +272,27 @@ function confirmDelete() {
   emit('delete');
 }
 
+
+function handleLogScroll(event: Event) {
+  const target = event.currentTarget as HTMLElement;
+  shouldFollowLogTail.value = isScrolledNearBottom(target);
+}
+
+function isScrolledNearBottom(element: HTMLElement) {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= 24;
+}
+
+function scrollLogToBottom() {
+  const element = logContentRef.value;
+  if (!element) {
+    return;
+  }
+
+  element.scrollTop = element.scrollHeight;
+}
+
 function openRunLogs(run: AgentRun) {
-  selectedRun.value = run;
+  selectedRunId.value = run.id;
 }
 </script>
 
@@ -557,7 +611,7 @@ function openRunLogs(run: AgentRun) {
         <p v-if="selectedRun.errorMessage" class="whitespace-pre-wrap break-words rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">
           {{ selectedRun.errorMessage }}
         </p>
-        <pre class="max-h-[68vh] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs text-slate-100 leading-5">{{ selectedRun.logs || '暂无日志' }}</pre>
+        <pre ref="logContentRef" class="max-h-[68vh] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs text-slate-100 leading-5" @scroll="handleLogScroll">{{ selectedRun.logs || '暂无日志' }}</pre>
       </div>
     </BaseModal>
   </section>
