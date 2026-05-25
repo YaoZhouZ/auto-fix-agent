@@ -2,13 +2,13 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from
 import { useRoute, useRouter } from 'vue-router';
 import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updateBugStatus } from '../../../api/bugs';
 import { listActiveProjectVersions, listProjectVersions, listProjects } from '../../../api/projects';
-import { listUsers } from '../../../api/users';
+import { listAssignableUsers } from '../../../api/users';
 import { useMessage } from '../../../composables/useMessage';
 import type { AuthUser } from '../../../types/auth';
 import type { Project, ProjectVersion } from '../../../types/projects';
 import type { Bug, BugFailureReason, BugListScope, BugStatus, CreateBugPayload, UpdateBugPayload } from '../../../types/bugs';
 
-type BugWorkspaceView = 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
+type BugWorkspaceView = 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects' | 'users';
 type AgentSseEvent = {
   type: 'snapshot' | 'run-created' | 'log' | 'status' | 'finished';
   bugId: string;
@@ -60,6 +60,10 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
     if (typeof route.name === 'string' && route.name.startsWith('project')) {
       return 'projects';
+    }
+
+    if (route.name === 'users-management') {
+      return 'users';
     }
 
     if (route.name === 'bug-create') {
@@ -373,6 +377,11 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       return;
     }
 
+    if (currentView.value === 'users') {
+      selectedBug.value = null;
+      return;
+    }
+
     if (currentView.value === 'detail' || currentView.value === 'edit') {
       await Promise.all([
         loadBugDetail(selectedBugId.value, true, currentView.value === 'edit'),
@@ -533,7 +542,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
 
   async function loadAssignableUsers() {
     try {
-      users.value = (await listUsers()).filter((user) => user.enabled);
+      users.value = await listAssignableUsers();
     } catch {
       users.value = [];
     }

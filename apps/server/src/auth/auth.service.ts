@@ -37,7 +37,7 @@ export class AuthService implements OnModuleInit {
 
   async login(username: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { username } });
-    if (!user || !user.enabled || !this.passwordService.verify(password, user.passwordHash)) {
+    if (!user || user.deletedAt || !user.enabled || !this.passwordService.verify(password, user.passwordHash)) {
       throw new UnauthorizedException('用户名或密码错误');
     }
 
@@ -77,7 +77,7 @@ export class AuthService implements OnModuleInit {
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user || !user.enabled) {
+    if (!user || user.deletedAt || !user.enabled) {
       throw new UnauthorizedException('用户已禁用或不存在');
     }
 

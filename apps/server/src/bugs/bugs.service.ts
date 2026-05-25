@@ -391,10 +391,11 @@ export class BugsService {
     }
 
     const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId } });
-    if (!assignee || !assignee.enabled) {
+    if (!assignee || assignee.deletedAt || !assignee.enabled) {
       throw new BadRequestException('经办人不存在或已禁用');
     }
   }
+
 
   private bugInclude() {
     return {

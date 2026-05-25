@@ -4,7 +4,7 @@ import UserAvatar from '../../../components/UserAvatar.vue';
 import type { AuthUser, UserRole } from '../../../types/auth';
 
 const props = defineProps<{
-  currentView: 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects';
+  currentView: 'dashboard' | 'list' | 'create' | 'detail' | 'edit' | 'projects' | 'users';
   currentUser: AuthUser | null;
 }>();
 
@@ -78,6 +78,14 @@ function handleDocumentClick(event: MouseEvent) {
             @click="emit('navigate', '/projects')"
           >
             项目
+          </button>
+          <button
+            v-if="currentUser?.role === 'ADMIN'"
+            class="px-0.5 py-3 text-sm text-slate-500 font-medium transition-colors hover:text-slate-900"
+            type="button"
+            @click="emit('navigate', '/users')"
+          >
+            用户
           </button>
         </nav>
 

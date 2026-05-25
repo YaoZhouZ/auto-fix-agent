@@ -10,6 +10,8 @@ import ProjectDetailPage from '../features/projects/pages/ProjectDetailPage.vue'
 import ProjectFormPage from '../features/projects/pages/ProjectFormPage.vue';
 import ProjectListPage from '../features/projects/pages/ProjectListPage.vue';
 import ProjectVersionFormPage from '../features/projects/pages/ProjectVersionFormPage.vue';
+import UserManagementPage from '../features/users/pages/UserManagementPage.vue';
+import UserFormPage from '../features/users/pages/UserFormPage.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -40,6 +42,24 @@ export const router = createRouter({
       path: '/projects',
       name: 'projects-list',
       component: ProjectListPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/users',
+      name: 'users-management',
+      component: UserManagementPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/users/new',
+      name: 'user-create',
+      component: UserFormPage,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/users/:id/edit',
+      name: 'user-edit',
+      component: UserFormPage,
       meta: { requiresAuth: true },
     },
     {

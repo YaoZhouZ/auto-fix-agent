@@ -14,6 +14,7 @@ const message = useMessage();
 const isLoginRoute = computed(() => route.name === 'login');
 const isProjectRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('project'));
 const isDashboardRoute = computed(() => route.name === 'dashboard');
+const isUsersRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('user'));
 
 function assignBugToCurrentUser() {
   const user = auth.currentUser.value;
@@ -61,6 +62,13 @@ function assignBugToCurrentUser() {
         <component
           :is="Component"
           v-if="isDashboardRoute || isProjectRoute"
+        />
+
+        <component
+          :is="Component"
+          v-else-if="isUsersRoute"
+          :current-user="auth.currentUser.value"
+          @navigate="bugWorkspace.navigateTo"
         />
 
         <component
