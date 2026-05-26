@@ -19,7 +19,9 @@ export function getAuthToken() {
 export async function request<T>(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
 
-  if (!headers.has('Content-Type')) {
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+
+  if (!headers.has('Content-Type') && !isFormData) {
     headers.set('Content-Type', 'application/json');
   }
 

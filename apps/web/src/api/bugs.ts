@@ -30,14 +30,14 @@ export function getBug(id: string) {
 export function createBug(payload: CreateBugPayload) {
   return request<Bug>('/bugs', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: buildBugFormData(payload),
   });
 }
 
 export function updateBug(id: string, payload: UpdateBugPayload) {
   return request<Bug>(`/bugs/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: buildBugFormData(payload),
   });
 }
 
@@ -106,4 +106,24 @@ export function handoffBug(id: string, detail?: string) {
     method: 'POST',
     body: JSON.stringify({ detail }),
   });
+}
+
+
+function buildBugFormData(payload: CreateBugPayload | UpdateBugPayload) {
+  const formData = new FormData();
+  const { attachments = [], ...fields } = payload;
+
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value === undefined || value === null) {
+      return;
+    }
+
+    formData.append(key, String(value));
+  });
+
+  attachments.forEach((file) => {
+    formData.append('attachments', file);
+  });
+
+  return formData;
 }

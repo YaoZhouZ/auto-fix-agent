@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
 
 export class CreateBugDto {
@@ -49,6 +50,7 @@ export class CreateBugDto {
   assigneeId?: string | null;
 
   @IsOptional()
+  @Transform(({ value }) => value === undefined || value === null || value === '' ? value : Number(value))
   @IsInt()
   @Min(1)
   @Max(10)

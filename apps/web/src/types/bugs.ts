@@ -29,6 +29,17 @@ export type AgentRun = {
   finishedAt: string | null;
 };
 
+export type BugAttachment = {
+  id: string;
+  bugId: string;
+  originalName: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  path: string;
+  createdAt: string;
+};
+
 export type Bug = {
   id: string;
   title: string;
@@ -61,6 +72,7 @@ export type Bug = {
   assignee: AuthUser | null;
   createdAt: string;
   updatedAt: string;
+  attachments?: BugAttachment[];
   runs?: AgentRun[];
 };
 
@@ -77,6 +89,7 @@ export type CreateBugPayload = {
   targetBranch?: string;
   assigneeId?: string | null;
   maxRetries: number;
+  attachments?: File[];
 };
 
 export type UpdateBugPayload = CreateBugPayload;

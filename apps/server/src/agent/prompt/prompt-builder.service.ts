@@ -13,6 +13,7 @@ type BuildPromptInput = {
   validationCommands: string[];
   qaFeedback?: string | null;
   agentSummary?: string | null;
+  attachments?: Array<{ originalName: string; mimeType: string; size: number; path: string }>;
 };
 
 @Injectable()
@@ -36,6 +37,9 @@ export class PromptBuilderService {
       '[下一轮修复重点]',
       input.agentSummary ? input.agentSummary : '暂无',
       '',
+      '[附件信息]',
+      this.formatAttachments(input.attachments),
+      '',
       '[项目上下文]',
       `项目标识：${input.projectKey}`,
       `仓库：${input.repoUrl}`,
@@ -52,5 +56,18 @@ export class PromptBuilderService {
       '[输出要求]',
       '请在最终回复中总结修复内容、修改文件和已执行的验证命令。',
     ].join('\n');
+  }
+
+  private formatAttachments(attachments: BuildPromptInput['attachments']) {
+    if (!attachments?.length) {
+      return '暂无';
+    }
+
+    return attachments.map((attachment, index) => [
+      `${index + 1}. ${attachment.originalName}`,
+      `   类型：${attachment.mimeType || '未知'}`,
+      `   大小：${attachment.size} bytes`,
+      `   服务器本地路径：${attachment.path}`,
+    ].join('\n')).join('\n');
   }
 }

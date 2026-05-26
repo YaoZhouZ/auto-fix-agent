@@ -30,6 +30,7 @@ type AgentBug = {
   maxRetries: number;
   qaFeedback: string | null;
   agentSummary: string | null;
+  attachments?: Array<{ originalName: string; mimeType: string; size: number; path: string }>;
 };
 
 type RuntimeProject = {
@@ -56,7 +57,12 @@ export class AgentService {
   ) {}
 
   async startRun(bugId: string) {
-    const bug = await this.prisma.bug.findUnique({ where: { id: bugId } });
+    const bug = await this.prisma.bug.findUnique({
+      where: { id: bugId },
+      include: {
+        attachments: { orderBy: { createdAt: 'asc' } },
+      },
+    });
 
     if (!bug) {
       throw new NotFoundException(`Bug ${bugId} not found`);

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { rm } from 'node:fs/promises';
+import { rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -287,7 +287,13 @@ export class ProjectsService {
 
   private async cleanupBugArtifacts(bug: Bug) {
     await this.cleanupPreviewArtifact(bug.previewUrl);
+    await this.cleanupBugAttachments(bug.id);
     await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
+  }
+
+  private async cleanupBugAttachments(bugId: string) {
+    const attachments = await this.prisma.bugAttachment.findMany({ where: { bugId } });
+    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
   }
 
   private async cleanupPreviewArtifact(previewUrl: string | null) {

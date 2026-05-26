@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { rm } from 'node:fs/promises';
+import { rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugFailureReason, BugStatus, Prisma, UserRole } from '@prisma/client';
 import { AgentEventsService } from '../agent/agent-events.service';
@@ -17,6 +17,7 @@ import { BugFailureReasonFilter, BugListScope } from './dto/list-bugs-query.dto'
 import { ManualHandoffDto } from './dto/manual-handoff.dto';
 import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { UploadedBugAttachment } from './bug-attachment.types';
 
 @Injectable()
 export class BugsService {
@@ -29,34 +30,40 @@ export class BugsService {
     private readonly mergeDeliveryService: MergeDeliveryService,
   ) {}
 
-  async create(createBugDto: CreateBugDto, currentUser: AuthUser) {
-    const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
-      projectKey: createBugDto.projectKey,
-      repoUrl: createBugDto.repoUrl || '',
-      targetBranch: createBugDto.targetBranch || '',
-      projectVersionId: createBugDto.projectVersionId,
-    });
+  async create(createBugDto: CreateBugDto, currentUser: AuthUser, attachments: UploadedBugAttachment[] = []) {
+    try {
+      const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
+        projectKey: createBugDto.projectKey,
+        repoUrl: createBugDto.repoUrl || '',
+        targetBranch: createBugDto.targetBranch || '',
+        projectVersionId: createBugDto.projectVersionId,
+      });
 
-    if (!runtimeProject.repoUrl) {
-      throw new BadRequestException('目标仓库不能为空，请先维护项目仓库或在 Bug 中填写仓库地址');
+      if (!runtimeProject.repoUrl) {
+        throw new BadRequestException('目标仓库不能为空，请先维护项目仓库或在 Bug 中填写仓库地址');
+      }
+
+      await this.ensureAssignableUser(createBugDto.assigneeId || null);
+
+      return this.prisma.bug.create({
+        data: {
+          ...createBugDto,
+          projectKey: runtimeProject.projectKey,
+          projectVersionId: createBugDto.projectVersionId || null,
+          repoUrl: runtimeProject.repoUrl,
+          targetBranch: runtimeProject.defaultBranch,
+          reporterId: currentUser.id,
+          assigneeId: createBugDto.assigneeId || null,
+          failureReason: null,
+          failureDetail: null,
+          attachments: this.buildAttachmentCreateInput(attachments),
+        },
+        include: this.bugInclude(),
+      });
+    } catch (error) {
+      await this.cleanupUploadedAttachments(attachments);
+      throw error;
     }
-
-    await this.ensureAssignableUser(createBugDto.assigneeId || null);
-
-    return this.prisma.bug.create({
-      data: {
-        ...createBugDto,
-        projectKey: runtimeProject.projectKey,
-        projectVersionId: createBugDto.projectVersionId || null,
-        repoUrl: runtimeProject.repoUrl,
-        targetBranch: runtimeProject.defaultBranch,
-        reporterId: currentUser.id,
-        assigneeId: createBugDto.assigneeId || null,
-        failureReason: null,
-        failureDetail: null,
-      },
-      include: this.bugInclude(),
-    });
   }
 
   findAll(
@@ -85,45 +92,53 @@ export class BugsService {
     return bug;
   }
 
-  async update(id: string, updateBugDto: UpdateBugDto, currentUser: AuthUser) {
-    const bug = await this.findBugOrThrow(id);
+  async update(id: string, updateBugDto: UpdateBugDto, currentUser: AuthUser, attachments: UploadedBugAttachment[] = []) {
+    try {
+      const bug = await this.findBugOrThrow(id);
 
-    if (!new Set<BugStatus>([BugStatus.PENDING, BugStatus.FAILED, BugStatus.QA_REJECTED]).has(bug.status)) {
-      throw new BadRequestException(
-        `Bug ${id} can only be edited while PENDING, FAILED or QA_REJECTED`,
-      );
-    }
+      if (!new Set<BugStatus>([BugStatus.PENDING, BugStatus.FAILED, BugStatus.QA_REJECTED]).has(bug.status)) {
+        throw new BadRequestException(
+          `Bug ${id} can only be edited while PENDING, FAILED or QA_REJECTED`,
+        );
+      }
 
-    if (Object.keys(updateBugDto).length === 0) {
-      throw new BadRequestException('No fields to update');
-    }
+      if (Object.keys(updateBugDto).length === 0 && attachments.length === 0) {
+        throw new BadRequestException('No fields to update');
+      }
 
-    const updateData = { ...updateBugDto };
+      const updateData = { ...updateBugDto };
 
-    if (updateBugDto.projectVersionId !== undefined) {
-      const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
-        projectKey: updateBugDto.projectKey || bug.projectKey,
-        repoUrl: updateBugDto.repoUrl || bug.repoUrl,
-        targetBranch: updateBugDto.targetBranch || bug.targetBranch,
-        projectVersionId: updateBugDto.projectVersionId || null,
+      if (updateBugDto.projectVersionId !== undefined) {
+        const runtimeProject = await this.projectsService.resolveBugSubmissionConfig({
+          projectKey: updateBugDto.projectKey || bug.projectKey,
+          repoUrl: updateBugDto.repoUrl || bug.repoUrl,
+          targetBranch: updateBugDto.targetBranch || bug.targetBranch,
+          projectVersionId: updateBugDto.projectVersionId || null,
+        });
+
+        updateData.projectKey = runtimeProject.projectKey;
+        updateData.repoUrl = runtimeProject.repoUrl;
+        updateData.targetBranch = runtimeProject.defaultBranch;
+        updateData.projectVersionId = updateBugDto.projectVersionId || null;
+      }
+
+      if (updateBugDto.assigneeId !== undefined) {
+        await this.ensureAssignableUser(updateBugDto.assigneeId || null);
+        updateData.assigneeId = updateBugDto.assigneeId || null;
+      }
+
+      return this.prisma.bug.update({
+        where: { id },
+        data: {
+          ...updateData,
+          attachments: this.buildAttachmentCreateInput(attachments),
+        },
+        include: this.bugInclude(),
       });
-
-      updateData.projectKey = runtimeProject.projectKey;
-      updateData.repoUrl = runtimeProject.repoUrl;
-      updateData.targetBranch = runtimeProject.defaultBranch;
-      updateData.projectVersionId = updateBugDto.projectVersionId || null;
+    } catch (error) {
+      await this.cleanupUploadedAttachments(attachments);
+      throw error;
     }
-
-    if (updateBugDto.assigneeId !== undefined) {
-      await this.ensureAssignableUser(updateBugDto.assigneeId || null);
-      updateData.assigneeId = updateBugDto.assigneeId || null;
-    }
-
-    return this.prisma.bug.update({
-      where: { id },
-      data: updateData,
-      include: this.bugInclude(),
-    });
   }
 
   async updateStatus(id: string, status: BugStatus, currentUser: AuthUser) {
@@ -540,6 +555,9 @@ export class BugsService {
           },
         },
       },
+      attachments: {
+        orderBy: { createdAt: 'asc' as const },
+      },
     };
   }
 
@@ -562,7 +580,33 @@ export class BugsService {
     });
 
     await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);
+    await this.cleanupBugAttachments(bug.id);
     await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
+  }
+
+  private buildAttachmentCreateInput(attachments: UploadedBugAttachment[]) {
+    if (attachments.length === 0) {
+      return undefined;
+    }
+
+    return {
+      create: attachments.map((attachment) => ({
+        originalName: attachment.originalname,
+        filename: attachment.filename,
+        mimeType: attachment.mimetype,
+        size: attachment.size,
+        path: attachment.path,
+      })),
+    };
+  }
+
+  private async cleanupBugAttachments(bugId: string) {
+    const attachments = await this.prisma.bugAttachment.findMany({ where: { bugId } });
+    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
+  }
+
+  private async cleanupUploadedAttachments(attachments: UploadedBugAttachment[]) {
+    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
   }
 
   private async findBugOrThrow(id: string): Promise<Bug> {

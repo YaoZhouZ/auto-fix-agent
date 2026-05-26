@@ -79,6 +79,7 @@ model Bug {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   runs             AgentRun[]
+  attachments      BugAttachment[]
 
   @@index([status])
   @@index([projectKey])
@@ -86,6 +87,22 @@ model Bug {
   @@index([assigneeId])
   @@index([projectVersionId])
   @@index([failureReason])
+  @@index([createdAt])
+}
+
+
+model BugAttachment {
+  id           String   @id @default(uuid())
+  bugId        String
+  bug          Bug      @relation(fields: [bugId], references: [id], onDelete: Cascade)
+  originalName String
+  filename     String
+  mimeType     String
+  size         Int
+  path         String
+  createdAt    DateTime @default(now())
+
+  @@index([bugId])
   @@index([createdAt])
 }
 

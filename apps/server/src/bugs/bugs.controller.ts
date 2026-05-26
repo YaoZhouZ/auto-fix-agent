@@ -1,10 +1,14 @@
-import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Query, Sse, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, MessageEvent, Param, Patch, Post, Query, Sse, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { Observable, map, merge, of } from 'rxjs';
 import { AgentService } from '../agent/agent.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.service';
 import { BugsService } from './bugs.service';
+import { BugAttachmentCleanupInterceptor } from './bug-attachment-cleanup.interceptor';
+import { BUG_ATTACHMENT_FIELD, BUG_ATTACHMENT_MAX_COUNT, BUG_ATTACHMENT_MAX_SIZE, createBugAttachmentStorage } from './bug-attachment.storage';
+import { UploadedBugAttachment } from './bug-attachment.types';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { ListBugsQueryDto } from './dto/list-bugs-query.dto';
@@ -22,8 +26,16 @@ export class BugsController {
   ) {}
 
   @Post()
-  create(@Body() createBugDto: CreateBugDto, @CurrentUser() currentUser: AuthUser) {
-    return this.bugsService.create(createBugDto, currentUser);
+  @UseInterceptors(BugAttachmentCleanupInterceptor, FilesInterceptor(BUG_ATTACHMENT_FIELD, BUG_ATTACHMENT_MAX_COUNT, {
+    storage: createBugAttachmentStorage(),
+    limits: { fileSize: BUG_ATTACHMENT_MAX_SIZE },
+  }))
+  create(
+    @Body() createBugDto: CreateBugDto,
+    @CurrentUser() currentUser: AuthUser,
+    @UploadedFiles() attachments: UploadedBugAttachment[] = [],
+  ) {
+    return this.bugsService.create(createBugDto, currentUser, attachments);
   }
 
   @Get()
@@ -51,8 +63,17 @@ export class BugsController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateBugDto: UpdateBugDto, @CurrentUser() currentUser: AuthUser) {
-    return this.bugsService.update(id, updateBugDto, currentUser);
+  @UseInterceptors(BugAttachmentCleanupInterceptor, FilesInterceptor(BUG_ATTACHMENT_FIELD, BUG_ATTACHMENT_MAX_COUNT, {
+    storage: createBugAttachmentStorage(),
+    limits: { fileSize: BUG_ATTACHMENT_MAX_SIZE },
+  }))
+  update(
+    @Param('id') id: string,
+    @Body() updateBugDto: UpdateBugDto,
+    @CurrentUser() currentUser: AuthUser,
+    @UploadedFiles() attachments: UploadedBugAttachment[] = [],
+  ) {
+    return this.bugsService.update(id, updateBugDto, currentUser, attachments);
   }
 
   @Patch(':id/status')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
+import BaseModal from '../../../components/BaseModal.vue';
 import BaseSelect from '../../../components/BaseSelect.vue';
 import UserAvatar from '../../../components/UserAvatar.vue';
 import type { AuthUser } from '../../../types/auth';
@@ -48,6 +49,118 @@ const assigneeOptions = computed(() => [
   })),
 ]);
 
+
+
+const maxAttachmentCount = 6;
+const maxAttachmentSize = 10 * 1024 * 1024;
+const attachmentInputRef = ref<HTMLInputElement | null>(null);
+const previewImage = ref<{ name: string; url: string } | null>(null);
+const isPreviewOpen = computed({
+  get: () => previewImage.value !== null,
+  set: (value: boolean) => {
+    if (!value) {
+      previewImage.value = null;
+    }
+  },
+});
+const imagePreviewUrls = new Map<File, string>();
+const selectedAttachmentSize = computed(() => (props.form.attachments || []).reduce((total, file) => total + file.size, 0));
+const remainingAttachmentCount = computed(() => Math.max(maxAttachmentCount - (props.form.attachments?.length || 0), 0));
+
+function handleAttachmentChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  appendAttachments(Array.from(input.files || []));
+  input.value = '';
+}
+
+function appendAttachments(files: File[]) {
+  const existingFiles = props.form.attachments || [];
+  const nextFiles = [...existingFiles];
+
+  files.forEach((file) => {
+    if (nextFiles.length >= maxAttachmentCount || file.size > maxAttachmentSize || hasSameFile(nextFiles, file)) {
+      return;
+    }
+
+    nextFiles.push(file);
+  });
+
+  props.form.attachments = nextFiles;
+}
+
+function triggerAttachmentPicker() {
+  attachmentInputRef.value?.click();
+}
+
+function removeAttachment(file: File) {
+  const previewUrl = imagePreviewUrls.get(file);
+  props.form.attachments = (props.form.attachments || []).filter((item) => item !== file);
+  if (previewUrl && previewImage.value?.url === previewUrl) {
+    previewImage.value = null;
+  }
+  revokeImagePreviewUrl(file);
+}
+
+function clearAttachments() {
+  (props.form.attachments || []).forEach(revokeImagePreviewUrl);
+  props.form.attachments = [];
+  previewImage.value = null;
+}
+
+function hasSameFile(files: File[], target: File) {
+  return files.some((file) => file.name === target.name && file.size === target.size && file.lastModified === target.lastModified);
+}
+
+function isImageFile(file: File) {
+  return file.type.startsWith('image/');
+}
+
+function openImagePreview(file: File) {
+  if (!isImageFile(file)) {
+    return;
+  }
+
+  previewImage.value = {
+    name: file.name,
+    url: getImagePreviewUrl(file),
+  };
+}
+
+function getImagePreviewUrl(file: File) {
+  const existingUrl = imagePreviewUrls.get(file);
+  if (existingUrl) {
+    return existingUrl;
+  }
+
+  const url = URL.createObjectURL(file);
+  imagePreviewUrls.set(file, url);
+  return url;
+}
+
+function revokeImagePreviewUrl(file: File) {
+  const url = imagePreviewUrls.get(file);
+  if (!url) {
+    return;
+  }
+
+  URL.revokeObjectURL(url);
+  imagePreviewUrls.delete(file);
+}
+
+onBeforeUnmount(() => {
+  imagePreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+  imagePreviewUrls.clear();
+});
+
+function formatFileSize(size: number) {
+  if (size < 1024) {
+    return `${size} B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
 
 function roleLabel(role: AuthUser['role']) {
   if (role === 'ADMIN') {
@@ -171,8 +284,89 @@ function handleVersionChange(versionId: string) {
           <label class="text-sm text-slate-700 font-medium" for="bug-env">环境信息</label>
           <textarea id="bug-env" v-model.trim="form.environment" class="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="选择项目后会自动带出默认环境，也可以补充浏览器、系统、测试地址等。" />
         </div>
+
+        <div class="grid gap-3">
+          <div class="flex items-center justify-between gap-3">
+            <label class="text-sm text-slate-700 font-medium" for="bug-attachments">附件</label>
+            <span class="text-xs text-slate-400">最多 6 个，单个 10MB</span>
+          </div>
+          <input
+            id="bug-attachments"
+            ref="attachmentInputRef"
+            class="sr-only"
+            multiple
+            type="file"
+            @change="handleAttachmentChange"
+          />
+          <button
+            class="group flex min-h-24 w-full items-center justify-between gap-4 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-left transition hover:border-brand-300 hover:bg-brand-50/30 disabled:cursor-not-allowed disabled:bg-slate-50"
+            type="button"
+            :disabled="remainingAttachmentCount === 0"
+            @click="triggerAttachmentPicker"
+          >
+            <span class="flex min-w-0 items-center gap-3">
+              <span class="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-100 transition group-hover:bg-brand-100">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm text-slate-900 font-semibold">选择或继续添加附件</span>
+                <span class="mt-1 block text-xs text-slate-500">支持截图、日志、录屏等材料；再次选择会自动累加。</span>
+              </span>
+            </span>
+            <span class="shrink-0 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white font-medium transition group-hover:bg-brand-600">
+              选择文件
+            </span>
+          </button>
+          <div v-if="form.attachments?.length" class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <p class="text-xs text-slate-500">已选择 {{ form.attachments.length }} 个附件，共 {{ formatFileSize(selectedAttachmentSize) }}，还可添加 {{ remainingAttachmentCount }} 个</p>
+              <button class="shrink-0 rounded-md px-2 py-1 text-xs text-red-600 hover:bg-red-50 hover:text-red-700" type="button" @click="clearAttachments">清空</button>
+            </div>
+            <ul class="grid gap-2">
+              <li v-for="file in form.attachments" :key="`${file.name}-${file.size}-${file.lastModified}`" class="flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+                <button
+                  class="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-slate-400 disabled:cursor-default"
+                  type="button"
+                  :disabled="!isImageFile(file)"
+                  :title="isImageFile(file) ? '点击预览图片' : '非图片附件'"
+                  @click="openImagePreview(file)"
+                >
+                  <img v-if="isImageFile(file)" class="h-full w-full object-cover" :src="getImagePreviewUrl(file)" :alt="file.name" />
+                  <svg v-else class="mx-auto h-full w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M7 3h7l4 4v14H7V3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                    <path d="M14 3v5h5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm text-slate-900 font-medium" :title="file.name">{{ file.name }}</p>
+                  <p class="mt-0.5 text-xs text-slate-500">{{ file.type || '未知类型' }} · {{ formatFileSize(file.size) }}</p>
+                </div>
+                <button
+                  class="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  type="button"
+                  aria-label="删除附件"
+                  @click="removeAttachment(file)"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 7h12M10 11v6M14 11v6M9 7l1-2h4l1 2M8 7v12h8V7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </li>
+            </ul>
+          </div>
+          <p class="text-xs text-slate-500">附件会保存在服务器本地路径，并在 Agent Prompt 中提供给 AI 参考。</p>
+        </div>
+
       </div>
     </section>
+
+    <BaseModal v-model="isPreviewOpen" :title="previewImage?.name || '图片预览'" width-class="max-w-5xl">
+      <div v-if="previewImage" class="flex max-h-[72vh] items-center justify-center overflow-auto rounded-lg bg-slate-950 p-3">
+        <img class="max-h-[68vh] max-w-full rounded-md object-contain" :src="previewImage.url" :alt="previewImage.name" />
+      </div>
+    </BaseModal>
 
     <section v-if="canUseAdvanced" class="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5">
       <button class="flex w-full items-center justify-between text-left" type="button" @click="isAdvancedOpen = !isAdvancedOpen">

@@ -30,6 +30,7 @@ const defaultForm: CreateBugPayload = {
   targetBranch: '',
   assigneeId: '',
   maxRetries: 3,
+  attachments: [],
 };
 
 const lastProjectVersionKeyPrefix = 'autofix:last-project-version:';
@@ -349,7 +350,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
   function resetForm() {
-    Object.assign(form, { ...defaultForm, environment: getBrowserEnvironmentInfo() });
+    Object.assign(form, { ...defaultForm, attachments: [], environment: getBrowserEnvironmentInfo() });
     projectVersions.value = [];
   }
 
@@ -844,6 +845,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
       targetBranch: bug.targetBranch,
       assigneeId: bug.assigneeId || '',
       maxRetries: bug.maxRetries,
+      attachments: [],
     });
   }
 
