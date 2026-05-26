@@ -1,6 +1,6 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
-import { unlink } from 'node:fs/promises';
 import { Observable, catchError, from, mergeMap, throwError } from 'rxjs';
+import { BugAttachmentService } from './bug-attachment.service';
 import { UploadedBugAttachment } from './bug-attachment.types';
 
 type UploadedFilesRequest = {
@@ -9,6 +9,8 @@ type UploadedFilesRequest = {
 
 @Injectable()
 export class BugAttachmentCleanupInterceptor implements NestInterceptor {
+  constructor(private readonly bugAttachmentService: BugAttachmentService) {}
+
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<UploadedFilesRequest>();
 
@@ -20,8 +22,7 @@ export class BugAttachmentCleanupInterceptor implements NestInterceptor {
   }
 
   private async cleanupUploadedFiles(request: UploadedFilesRequest) {
-    const files = this.normalizeFiles(request.files);
-    await Promise.all(files.map((file) => (file.path ? unlink(file.path).catch(() => undefined) : undefined)));
+    await this.bugAttachmentService.cleanupFiles(this.normalizeFiles(request.files));
   }
 
   private normalizeFiles(files: UploadedFilesRequest['files']) {

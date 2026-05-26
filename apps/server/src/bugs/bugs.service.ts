@@ -1,33 +1,25 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { rm, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Bug, BugFailureReason, BugStatus, Prisma, UserRole } from '@prisma/client';
-import { AgentEventsService } from '../agent/agent-events.service';
-import { AgentTaskLockService } from '../agent/agent-task-lock.service';
-import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
-import { redactSensitiveText } from '../agent/log-redactor';
-import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AuthUser } from '../auth/auth.service';
-import { classifyFailureReason } from './failure-reason';
 import { AssignBugDto } from './dto/assign-bug.dto';
 import { CreateBugDto } from './dto/create-bug.dto';
 import { BugFailureReasonFilter, BugListScope } from './dto/list-bugs-query.dto';
 import { ManualHandoffDto } from './dto/manual-handoff.dto';
-import { RejectQaDto } from './dto/reject-qa.dto';
 import { UpdateBugDto } from './dto/update-bug.dto';
+import { BugArtifactCleanupService } from './bug-artifact-cleanup.service';
+import { BugAttachmentService } from './bug-attachment.service';
 import { UploadedBugAttachment } from './bug-attachment.types';
+import { bugInclude, bugIncludeWithRuns } from './bug.prisma-select';
 
 @Injectable()
 export class BugsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly agentEvents: AgentEventsService,
-    private readonly taskLocks: AgentTaskLockService,
     private readonly projectsService: ProjectsService,
-    private readonly previewDeploymentService: PreviewDeploymentService,
-    private readonly mergeDeliveryService: MergeDeliveryService,
+    private readonly bugAttachmentService: BugAttachmentService,
+    private readonly bugArtifactCleanupService: BugArtifactCleanupService,
   ) {}
 
   async create(createBugDto: CreateBugDto, currentUser: AuthUser, attachments: UploadedBugAttachment[] = []) {
@@ -56,12 +48,12 @@ export class BugsService {
           assigneeId: createBugDto.assigneeId || null,
           failureReason: null,
           failureDetail: null,
-          attachments: this.buildAttachmentCreateInput(attachments),
+          attachments: this.bugAttachmentService.buildCreateInput(attachments),
         },
-        include: this.bugInclude(),
+        include: bugInclude(),
       });
     } catch (error) {
-      await this.cleanupUploadedAttachments(attachments);
+      await this.bugAttachmentService.cleanupUploadedFiles(attachments);
       throw error;
     }
   }
@@ -74,7 +66,7 @@ export class BugsService {
   ) {
     return this.prisma.bug.findMany({
       where: this.buildListWhere(scope, currentUser, failureReason, filters),
-      include: this.bugInclude(),
+      include: bugInclude(),
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -82,7 +74,7 @@ export class BugsService {
   async findOne(id: string) {
     const bug = await this.prisma.bug.findUnique({
       where: { id },
-      include: this.bugIncludeWithRuns(),
+      include: bugIncludeWithRuns(),
     });
 
     if (!bug) {
@@ -131,12 +123,12 @@ export class BugsService {
         where: { id },
         data: {
           ...updateData,
-          attachments: this.buildAttachmentCreateInput(attachments),
+          attachments: this.bugAttachmentService.buildCreateInput(attachments),
         },
-        include: this.bugInclude(),
+        include: bugInclude(),
       });
     } catch (error) {
-      await this.cleanupUploadedAttachments(attachments);
+      await this.bugAttachmentService.cleanupUploadedFiles(attachments);
       throw error;
     }
   }
@@ -157,7 +149,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: this.buildManualStatusUpdate(status, bug),
-      include: this.bugInclude(),
+      include: bugInclude(),
     });
   }
 
@@ -179,7 +171,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { status: BugStatus.RESOLVED },
-      include: this.bugInclude(),
+      include: bugInclude(),
     });
   }
 
@@ -201,149 +193,7 @@ export class BugsService {
     return this.prisma.bug.update({
       where: { id },
       data: { status: BugStatus.CANCELED },
-      include: this.bugInclude(),
-    });
-  }
-
-  async acceptQa(id: string) {
-    const bug = await this.findBugOrThrow(id);
-
-    if (bug.status !== BugStatus.PENDING_QA) {
-      throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
-    }
-
-    const releaseBugLock = this.taskLocks.acquireNow(
-      AgentTaskLockService.bugLockKey(bug.id),
-      `验收合并：${bug.title}`,
-    );
-    if (!releaseBugLock) {
-      throw new BadRequestException(`Bug ${id} already has an active Agent task`);
-    }
-
-    try {
-      await this.prisma.bug.update({
-        where: { id },
-        data: { status: BugStatus.PROCESSING },
-      });
-
-      this.agentEvents.emit({
-        type: 'status',
-        bugId: id,
-        status: BugStatus.PROCESSING,
-        message: '验收已通过，开始后台合并代码',
-      });
-
-      void this.completeAcceptedBugMerge(bug, releaseBugLock);
-
-      return this.findOne(id);
-    } catch (error) {
-      releaseBugLock();
-      throw error;
-    }
-  }
-
-
-  private async completeAcceptedBugMerge(bug: Bug, releaseBugLock: () => void) {
-    try {
-      await this.taskLocks.runExclusive(
-        AgentTaskLockService.mergeLockKey(bug.projectKey, bug.targetBranch),
-        `合并分支：${bug.projectKey}/${bug.targetBranch}`,
-        () => this.mergeDeliveryService.mergeAcceptedBug(bug),
-        () => this.appendLatestRunLog(bug.id, `目标分支 ${bug.targetBranch} 正在执行其他合并任务，当前验收合并已进入等待队列`),
-      );
-      await this.cleanupAcceptedBugPreview(bug);
-      await this.prisma.bug.update({
-        where: { id: bug.id },
-        data: {
-          status: BugStatus.RESOLVED,
-          previewUrl: null,
-          qaFeedback: null,
-          failureReason: null,
-          failureDetail: null,
-        },
-      });
-      this.agentEvents.emit({
-        type: 'finished',
-        bugId: bug.id,
-        status: BugStatus.RESOLVED,
-        message: '代码已合并到目标分支，Bug 已解决',
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '验收通过后自动合并失败';
-      await this.prisma.bug.update({
-        where: { id: bug.id },
-        data: {
-          status: BugStatus.FAILED,
-          failureReason: classifyFailureReason(message),
-          failureDetail: message,
-        },
-      });
-      this.agentEvents.emit({
-        type: 'finished',
-        bugId: bug.id,
-        status: BugStatus.FAILED,
-        message,
-      });
-    } finally {
-      releaseBugLock();
-    }
-  }
-
-  private async cleanupAcceptedBugPreview(bug: Bug) {
-    try {
-      const runtimeProject = await this.projectsService.resolveRuntimeConfig({
-        projectKey: bug.projectKey,
-        repoUrl: bug.repoUrl,
-        targetBranch: bug.targetBranch,
-        projectVersionId: bug.projectVersionId,
-      });
-      await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);
-      await this.appendLatestRunLog(bug.id, '已清理测试预览产物');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '预览产物清理失败';
-      await this.appendLatestRunLog(bug.id, `预览产物清理失败，需人工检查：${message}`);
-    }
-  }
-
-  private async appendLatestRunLog(bugId: string, message: string) {
-    const run = await this.prisma.agentRun.findFirst({
-      where: { bugId },
-      orderBy: { startedAt: 'desc' },
-    });
-    if (!run) {
-      return;
-    }
-
-    const logLine = `[${new Date().toISOString()}] ${redactSensitiveText(message)}\n`;
-    await this.prisma.agentRun.update({
-      where: { id: run.id },
-      data: { logs: `${run.logs}${logLine}` },
-    });
-    this.agentEvents.emit({
-      type: 'log',
-      bugId,
-      runId: run.id,
-      message: logLine,
-    });
-  }
-
-  async rejectQa(id: string, rejectQaDto: RejectQaDto) {
-    const bug = await this.findBugOrThrow(id);
-
-    if (bug.status !== BugStatus.PENDING_QA) {
-      throw new BadRequestException(`Bug ${id} is not waiting for QA rejection`);
-    }
-
-    return this.prisma.bug.update({
-      where: { id },
-      data: {
-        status: BugStatus.QA_REJECTED,
-        qaFeedback: rejectQaDto.feedback,
-        agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
-        failureReason: BugFailureReason.QA_REJECTED,
-        failureDetail: rejectQaDto.feedback,
-      },
-      include: this.bugInclude(),
+      include: bugInclude(),
     });
   }
 
@@ -379,7 +229,7 @@ export class BugsService {
         failureReason: BugFailureReason.MANUAL_HANDOFF,
         failureDetail: manualHandoffDto.detail || this.defaultFailureDetail(BugFailureReason.MANUAL_HANDOFF),
       },
-      include: this.bugInclude(),
+      include: bugInclude(),
     });
   }
 
@@ -390,7 +240,7 @@ export class BugsService {
       throw new BadRequestException(`Bug ${id} cannot be deleted while AGENT PROCESSING`);
     }
 
-    await this.cleanupBugArtifacts(bug);
+    await this.bugArtifactCleanupService.cleanupBug(bug);
 
     return this.prisma.bug.delete({
       where: { id },
@@ -408,17 +258,6 @@ export class BugsService {
     throw new ForbiddenException('只有管理员或当前经办人可以修改 Bug 状态');
   }
 
-  private buildNextFixFocus(feedback: string) {
-    const normalizedFeedback = feedback.trim();
-    const firstLine = normalizedFeedback.split('\n').map((line) => line.trim()).find(Boolean) || '测试验收未通过';
-
-    return [
-      '下一轮修复重点：',
-      `1. 优先复核验收反馈：${firstLine}`,
-      '2. 对照原始复现步骤重新验证修复是否覆盖主路径。',
-      '3. 若反馈包含新问题，先判断是否由本次修复引入，再做最小范围调整。',
-    ].join('\n');
-  }
 
   private buildListWhere(
     scope: BugListScope,
@@ -520,94 +359,6 @@ export class BugsService {
   }
 
 
-  private bugInclude() {
-    return {
-      reporter: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          role: true,
-          enabled: true,
-        },
-      },
-      assignee: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          role: true,
-          enabled: true,
-        },
-      },
-      projectVersion: {
-        select: {
-          id: true,
-          name: true,
-          targetBranch: true,
-          status: true,
-          description: true,
-          project: {
-            select: {
-              projectKey: true,
-              name: true,
-            },
-          },
-        },
-      },
-      attachments: {
-        orderBy: { createdAt: 'asc' as const },
-      },
-    };
-  }
-
-  private bugIncludeWithRuns() {
-    return {
-      ...this.bugInclude(),
-      runs: {
-        orderBy: { startedAt: 'desc' as const },
-      },
-    };
-  }
-
-
-  private async cleanupBugArtifacts(bug: Bug) {
-    const runtimeProject = await this.projectsService.resolveRuntimeConfig({
-      projectKey: bug.projectKey,
-      repoUrl: bug.repoUrl,
-      targetBranch: bug.targetBranch,
-      projectVersionId: bug.projectVersionId,
-    });
-
-    await this.previewDeploymentService.cleanup(bug.previewUrl, runtimeProject.preview);
-    await this.cleanupBugAttachments(bug.id);
-    await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
-  }
-
-  private buildAttachmentCreateInput(attachments: UploadedBugAttachment[]) {
-    if (attachments.length === 0) {
-      return undefined;
-    }
-
-    return {
-      create: attachments.map((attachment) => ({
-        originalName: attachment.originalname,
-        filename: attachment.filename,
-        mimeType: attachment.mimetype,
-        size: attachment.size,
-        path: attachment.path,
-      })),
-    };
-  }
-
-  private async cleanupBugAttachments(bugId: string) {
-    const attachments = await this.prisma.bugAttachment.findMany({ where: { bugId } });
-    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
-  }
-
-  private async cleanupUploadedAttachments(attachments: UploadedBugAttachment[]) {
-    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
-  }
 
   private async findBugOrThrow(id: string): Promise<Bug> {
     const bug = await this.prisma.bug.findUnique({ where: { id } });

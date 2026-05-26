@@ -511,3 +511,32 @@ Bug 新建和编辑支持上传附件，用于补充截图、日志、录屏或�
 - Agent 构建 Prompt 时会附带每个附件的服务器本地路径，后续部署到服务器后可让 AI 基于这些路径读取辅助材料。
 - 删除 Bug 时会同步删除附件文件和数据库关联记录；如果 Bug 创建或编辑中途失败，会尽量清理本次已上传文件，避免孤儿附件。
 - 当前 MVP 不提供附件下载或在线预览接口，后续如需开放给浏览器访问，应增加鉴权下载接口，而不是直接暴露服务器文件目录。
+
+## 后端服务职责拆分记录
+
+本轮开始按“低风险、先抽公共能力”的顺序拆分后端重服务：
+
+- 新增 `AgentRunLogService`，统一 AgentRun 日志追加、敏感信息脱敏、SSE log 事件推送和阶段耗时格式化，替换 Agent 修复、验收合并、QA 合并等待日志中的重复写入逻辑。
+- 新增 `BugAttachmentService`，统一附件嵌套入库参数构造、临时上传文件清理、Bug 附件物理文件清理，避免多个服务重复 `unlink`。
+- 新增 `BugArtifactCleanupService` 和 `BugArtifactsModule`，统一清理 Bug 关联预览产物、附件文件和 `/tmp/autofix/{bugId}` 工作区，供 Bug 删除、项目删除、版本删除复用。
+- 新增 `PreviewModule`，集中提供 `PreviewDeploymentService`，避免项目服务重复解析预览目录和公开访问地址。
+- 当前仍保留 `BugsService` 中 QA 验收和状态流转编排、`MergeDeliveryService` 中 Git 合并策略，后续可继续拆 `BugWorkflowService`、`GitMergeService`、`TargetBranchSyncService`，并进一步收窄 `AgentModule` exports。
+
+## Bug Workflow 拆分记录
+
+本轮继续从 `BugsService` 中拆出 QA 验收工作流：
+
+- 新增 `BugWorkflowService`，承接 `acceptQa`、`rejectQa`、验收通过后的后台合并、合并状态更新、合并失败落库和验收预览清理日志。
+- `BugsController` 的 QA 接口改为调用 `BugWorkflowService`，`BugsService` 回归 CRUD、查询、编辑、删除和基础状态操作。
+- 新增 `bug.prisma-select.ts`，统一 `bugInclude` 和 `bugIncludeWithRuns`，避免拆分服务后复制 Prisma include 结构。
+- 后续可继续把人工介入、手动状态流转、取消/解决迁到 Workflow 服务，并进一步拆分 `MergeDeliveryService` 的 Git 操作。
+
+## Merge 与 DTO 拆分记录
+
+本轮继续完成后端重服务和重复 DTO 的整理：
+
+- 新增 `GitMergeService`，统一封装最终交付中的 Git 命令执行、stdout/stderr 日志写入和本地项目仓库 Git 命令日志。
+- 新增 `TargetBranchSyncService`，承接目标分支 push retry、non-fast-forward 同步、本地非裸仓库 upstream 推送和真实远端冲突自愈。
+- `MergeDeliveryService` 进一步收敛为“验收合并编排”：准备合并上下文、执行修复分支 merge、最终验证、调用目标分支同步、删除修复分支和清理工作区。
+- 新增 `AgentFacadeService`，`BugWorkflowService` 不再直接依赖 Agent 锁、日志和合并服务，`AgentModule` 导出面收窄为 `AgentEventsService`、`AgentFacadeService`、`AgentService`。
+- 新增 Bug/Project 字段装饰器工具，减少 Create/Update DTO 中重复的 `class-validator` 声明，同时保持原有校验行为。

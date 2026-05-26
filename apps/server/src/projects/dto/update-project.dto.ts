@@ -1,34 +1,22 @@
-import { IsArray, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { PreviewConfig } from '../projects.config';
+import { OptionalObjectField, OptionalProjectTextField, OptionalStringArrayField } from './project-field-decorators';
 
 export class UpdateProjectDto {
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
+  @OptionalProjectTextField(100, true)
   name?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
+  @OptionalProjectTextField(500)
   description?: string;
 
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
+  @OptionalProjectTextField(undefined, true)
   repoUrl?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
+  @OptionalProjectTextField(500)
   defaultEnvironment?: string;
 
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
+  @OptionalStringArrayField()
   validationCommands?: string[];
 
-  @IsOptional()
-  @IsObject()
+  @OptionalObjectField()
   previewConfig?: PreviewConfig | null;
 }

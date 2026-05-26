@@ -1,34 +1,36 @@
 import { Module } from '@nestjs/common';
 import { ProjectsModule } from '../projects/projects.module';
 import { AgentEventsService } from './agent-events.service';
-import { AgentTaskLockService } from './agent-task-lock.service';
+import { AgentFacadeService } from './agent-facade.service';
+import { AgentRunLogService } from './agent-run-log.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { MergeConflictFixService } from './delivery/merge-conflict-fix.service';
+import { GitMergeService } from './delivery/git-merge.service';
 import { MergeDeliveryService } from './delivery/merge-delivery.service';
+import { TargetBranchSyncService } from './delivery/target-branch-sync.service';
 import { AgentService } from './agent.service';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
-import { PreviewAdapterService } from './preview/preview-adapter.service';
-import { PreviewDeploymentService } from './preview/preview-deployment.service';
-import { CodexExecRunnerService } from './runner/codex-exec-runner.service';
+import { PreviewModule } from './preview/preview.module';
+import { CodexRunnerModule } from './runner/codex-runner.module';
 import { DependencyPreparationService } from './workspace/dependency-preparation.service';
 import { WorkspaceService } from './workspace/workspace.service';
 
 @Module({
-  imports: [ProjectsModule],
+  imports: [CodexRunnerModule, ProjectsModule, PreviewModule],
   providers: [
     AgentEventsService,
-    AgentTaskLockService,
+    AgentFacadeService,
+    AgentRunLogService,
     DeliveryService,
+    GitMergeService,
     MergeDeliveryService,
     MergeConflictFixService,
+    TargetBranchSyncService,
     DependencyPreparationService,
     WorkspaceService,
     PromptBuilderService,
-    PreviewDeploymentService,
-    PreviewAdapterService,
-    CodexExecRunnerService,
     AgentService,
   ],
-  exports: [AgentEventsService, AgentTaskLockService, AgentService, PreviewDeploymentService, MergeDeliveryService],
+  exports: [AgentEventsService, AgentFacadeService, AgentService],
 })
 export class AgentModule {}

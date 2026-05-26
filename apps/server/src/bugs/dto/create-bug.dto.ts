@@ -1,58 +1,39 @@
-import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { OptionalRetryCountField, OptionalTextField, RequiredTextField } from './bug-field-decorators';
 
 export class CreateBugDto {
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   title!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   description!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   reproduceSteps!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   expectedResult!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   actualResult!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   environment!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   projectVersionId!: string;
 
-  @IsString()
-  @MinLength(1)
+  @RequiredTextField()
   projectKey!: string;
 
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
+  @OptionalTextField()
   repoUrl?: string;
 
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
+  @OptionalTextField()
   targetBranch?: string;
 
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
+  @OptionalTextField()
   assigneeId?: string | null;
 
-  @IsOptional()
-  @Transform(({ value }) => value === undefined || value === null || value === '' ? value : Number(value))
-  @IsInt()
-  @Min(1)
-  @Max(10)
+  @OptionalRetryCountField()
   maxRetries?: number;
 }

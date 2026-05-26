@@ -1,13 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { rm, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Bug, BugStatus, Prisma, Project, ProjectVersion, ProjectVersionStatus } from '@prisma/client';
+import { BugArtifactCleanupService } from '../bugs/bug-artifact-cleanup.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CreateProjectVersionDto } from './dto/create-project-version.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectVersionDto } from './dto/update-project-version.dto';
-import { PreviewConfig, RuntimeProjectConfig } from './projects.config';
+import { PreviewConfig, RuntimeProjectConfig, readPreviewConfig } from './projects.config';
 
 export type ProjectVersionView = {
   id: string;
@@ -33,7 +32,10 @@ export type ProjectView = RuntimeProjectConfig & {
 
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bugArtifactCleanupService: BugArtifactCleanupService,
+  ) {}
 
   async find(projectKey: string) {
     const project = await this.prisma.project.findUnique({ where: { projectKey } });
@@ -97,7 +99,7 @@ export class ProjectsService {
     }
 
     const bugs = await this.prisma.bug.findMany({ where: { projectKey } });
-    await Promise.all(bugs.map((bug) => this.cleanupBugArtifacts(bug)));
+    await this.bugArtifactCleanupService.cleanupMany(bugs);
 
     await this.prisma.bug.deleteMany({ where: { projectKey } });
     return this.prisma.project.delete({ where: { id: project.id } });
@@ -199,7 +201,7 @@ export class ProjectsService {
     const bugs = await this.prisma.bug.findMany({
       where: { projectKey, projectVersionId: versionId },
     });
-    await Promise.all(bugs.map((bug) => this.cleanupBugArtifacts(bug)));
+    await this.bugArtifactCleanupService.cleanupMany(bugs);
     await this.prisma.bug.deleteMany({
       where: { projectKey, projectVersionId: versionId },
     });
@@ -246,7 +248,7 @@ export class ProjectsService {
         repoUrl: version.project.repoUrl,
         defaultBranch: version.targetBranch,
         validationCommands: this.readStringArray(version.project.validationCommands),
-        preview: this.readPreviewConfig(version.project.previewConfig),
+        preview: readPreviewConfig(version.project.previewConfig),
         versionStatus: version.status,
       } satisfies RuntimeProjectConfig;
     }
@@ -284,49 +286,6 @@ export class ProjectsService {
     };
   }
 
-
-  private async cleanupBugArtifacts(bug: Bug) {
-    await this.cleanupPreviewArtifact(bug.previewUrl);
-    await this.cleanupBugAttachments(bug.id);
-    await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
-  }
-
-  private async cleanupBugAttachments(bugId: string) {
-    const attachments = await this.prisma.bugAttachment.findMany({ where: { bugId } });
-    await Promise.all(attachments.map((attachment) => unlink(attachment.path).catch(() => undefined)));
-  }
-
-  private async cleanupPreviewArtifact(previewUrl: string | null) {
-    if (!previewUrl) {
-      return;
-    }
-
-    const previewTarget = this.resolvePreviewTarget();
-    if (!previewUrl.startsWith(`${previewTarget.publicBaseUrl}/`)) {
-      return;
-    }
-
-    const previewId = previewUrl.slice(previewTarget.publicBaseUrl.length + 1).split('/').filter(Boolean)[0];
-    if (!previewId || previewId.includes('..') || previewId.includes('/')) {
-      return;
-    }
-
-    await rm(join(previewTarget.deployRoot, previewId), { recursive: true, force: true });
-  }
-
-  private resolvePreviewTarget() {
-    const previewRoot = process.env.AUTOFIX_PREVIEW_ROOT || '/tmp/autofix-previews';
-    const deployRoot = join(previewRoot, 'previews');
-    const publicBaseUrl = (process.env.AUTOFIX_PREVIEW_PUBLIC_BASE_URL || this.defaultPreviewPublicBaseUrl()).replace(/\/$/, '');
-
-    return { deployRoot, publicBaseUrl };
-  }
-
-  private defaultPreviewPublicBaseUrl() {
-    const host = process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
-    const port = process.env.AUTOFIX_PREVIEW_PORT || '8080';
-    return `http://${host}:${port}/previews`;
-  }
 
   private async findProjectRecord(projectKey: string) {
     return this.prisma.project.findUnique({ where: { projectKey } });
@@ -384,7 +343,7 @@ export class ProjectsService {
       defaultEnvironment: project.defaultEnvironment,
       versionCount: project._count?.versions ?? 0,
       validationCommands: this.readStringArray(project.validationCommands),
-      preview: this.readPreviewConfig(project.previewConfig),
+      preview: readPreviewConfig(project.previewConfig),
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
     };
@@ -408,12 +367,5 @@ export class ProjectsService {
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
   }
 
-  private readPreviewConfig(value: Prisma.JsonValue | null) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return undefined;
-    }
-
-    return value as PreviewConfig;
-  }
 
 }

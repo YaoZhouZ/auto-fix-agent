@@ -5,6 +5,7 @@ import { AgentService } from '../agent/agent.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../auth/auth.service';
+import { BugWorkflowService } from './bug-workflow.service';
 import { BugsService } from './bugs.service';
 import { BugAttachmentCleanupInterceptor } from './bug-attachment-cleanup.interceptor';
 import { BUG_ATTACHMENT_FIELD, BUG_ATTACHMENT_MAX_COUNT, BUG_ATTACHMENT_MAX_SIZE, createBugAttachmentStorage } from './bug-attachment.storage';
@@ -22,6 +23,7 @@ import { UpdateBugStatusDto } from './dto/update-bug-status.dto';
 export class BugsController {
   constructor(
     private readonly bugsService: BugsService,
+    private readonly bugWorkflowService: BugWorkflowService,
     private readonly agentService: AgentService,
   ) {}
 
@@ -102,12 +104,12 @@ export class BugsController {
 
   @Post(':id/qa/accept')
   acceptQa(@Param('id') id: string) {
-    return this.bugsService.acceptQa(id);
+    return this.bugWorkflowService.acceptQa(id);
   }
 
   @Post(':id/qa/reject')
   rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
-    return this.bugsService.rejectQa(id, rejectQaDto);
+    return this.bugWorkflowService.rejectQa(id, rejectQaDto);
   }
 
   @Patch(':id/assignee')
