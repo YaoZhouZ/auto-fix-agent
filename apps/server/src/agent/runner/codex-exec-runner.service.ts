@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { AgentTaskLockService } from '../agent-task-lock.service';
 
 export type CodexExecResult = {
   exitCode: number | null;
@@ -35,7 +36,19 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class CodexExecRunnerService {
+  constructor(private readonly taskLocks: AgentTaskLockService) {}
+
   async run(input: RunCodexInput) {
+    return this.taskLocks.withCodexSlot(
+      {
+        label: input.logLabel ?? 'Codex CLI 任务',
+        onWait: () => input.onLog('Codex 并发已达上限，任务进入等待队列'),
+      },
+      () => this.runWithSlot(input),
+    );
+  }
+
+  private async runWithSlot(input: RunCodexInput) {
     const lastMessagePath = join(dirname(input.workspacePath), input.lastMessageFileName ?? 'codex-last-message.txt');
 
     await input.onLog(input.logLabel ?? '启动 Codex CLI 执行真实修复');

@@ -462,6 +462,16 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 
 
 
+
+## Agent 并发与任务锁
+
+当前采用内存级 `AgentTaskLockService` 控制 MVP 并发风险：
+
+- `bug:{bugId}`：同一个 Bug 同一时间只允许一个 Agent 修复或验收合并任务，防止重复点击和并发请求造成重复运行。
+- `codex:global`：所有 Codex CLI 调用共享全局并发槽，默认最多 2 个，可通过 `AUTOFIX_CODEX_CONCURRENCY` 调整；超出后任务进入等待队列并写入日志。
+- `merge:{projectKey}:{targetBranch}`：同一项目同一目标分支的验收合并串行执行，后来的合并任务排队等待，避免多个 Bug 同时推同一分支造成竞态。
+- 当前锁为单进程内存锁，适合本地和单实例部署；如果后续部署为多实例，需要升级为数据库锁、Redis 锁或正式任务队列。
+
 ## Agent 依赖准备策略
 
 为避免每次修复因缺少 `node_modules` 导致验证命令失败，Agent 在 clone 并创建修复分支后、Codex 执行前会自动准备依赖：

@@ -5,6 +5,7 @@ import { classifyFailureReason } from '../bugs/failure-reason';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { AgentEventsService } from './agent-events.service';
+import { AgentTaskLockService } from './agent-task-lock.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { PromptBuilderService } from './prompt/prompt-builder.service';
 import { PreviewDeploymentService } from './preview/preview-deployment.service';
@@ -44,6 +45,7 @@ export class AgentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentEvents: AgentEventsService,
+    private readonly taskLocks: AgentTaskLockService,
     private readonly projectsService: ProjectsService,
     private readonly workspaceService: WorkspaceService,
     private readonly dependencyPreparation: DependencyPreparationService,
@@ -72,65 +74,79 @@ export class AgentService {
       throw new BadRequestException(`Bug ${bugId} cannot start agent from ${bug.status}`);
     }
 
-    const runId = crypto.randomUUID();
-    const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
-    const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
-    const runtimeProject = await this.resolveRuntimeProject(bug);
-    const prompt = this.promptBuilder.build({
-      ...bug,
-      repoUrl: runtimeProject.repoUrl,
-      targetBranch: bug.targetBranch || runtimeProject.defaultBranch,
-      validationCommands: runtimeProject.validationCommands,
-    });
+    const releaseBugLock = this.taskLocks.acquireNow(
+      AgentTaskLockService.bugLockKey(bug.id),
+      `Agent 修复：${bug.title}`,
+    );
+    if (!releaseBugLock) {
+      throw new BadRequestException(`Bug ${bugId} already has an active Agent task`);
+    }
 
-    const run = await this.prisma.agentRun.create({
-      data: {
-        id: runId,
+    try {
+      const runId = crypto.randomUUID();
+      const branchName = `fix/agent-bug-${bug.id.slice(0, 8)}-${runId.slice(0, 8)}`;
+      const workspacePath = join('/tmp', 'autofix', bug.id, runId, 'repo');
+      const runtimeProject = await this.resolveRuntimeProject(bug);
+      const prompt = this.promptBuilder.build({
+        ...bug,
+        repoUrl: runtimeProject.repoUrl,
+        targetBranch: bug.targetBranch || runtimeProject.defaultBranch,
+        validationCommands: runtimeProject.validationCommands,
+      });
+
+      const run = await this.prisma.agentRun.create({
+        data: {
+          id: runId,
+          bugId: bug.id,
+          status: AgentRunStatus.RUNNING,
+          workspacePath,
+          branchName,
+          prompt,
+          logs: this.formatLog('Codex Runner 任务已创建'),
+          changedFiles: [],
+        },
+      });
+
+      await this.prisma.bug.update({
+        where: { id: bug.id },
+        data: {
+          status: BugStatus.PROCESSING,
+          manualProcessing: false,
+          retryCount: { increment: 1 },
+          prUrl: null,
+          branchName: null,
+          commitSha: null,
+          reviewUrl: null,
+          previewUrl: null,
+          qaFeedback: null,
+          agentSummary: null,
+          failureReason: null,
+          failureDetail: null,
+        },
+      });
+
+      this.agentEvents.emit({
+        type: 'run-created',
         bugId: bug.id,
+        runId: run.id,
         status: AgentRunStatus.RUNNING,
-        workspacePath,
+        message: 'Codex Runner 任务已创建',
+      });
+
+      void this.runAgent({
+        bug,
+        runId: run.id,
         branchName,
         prompt,
-        logs: this.formatLog('Codex Runner 任务已创建'),
-        changedFiles: [],
-      },
-    });
+        runtimeProject,
+        releaseBugLock,
+      });
 
-    await this.prisma.bug.update({
-      where: { id: bug.id },
-      data: {
-        status: BugStatus.PROCESSING,
-        manualProcessing: false,
-        retryCount: { increment: 1 },
-        prUrl: null,
-        branchName: null,
-        commitSha: null,
-        reviewUrl: null,
-        previewUrl: null,
-        qaFeedback: null,
-        agentSummary: null,
-        failureReason: null,
-        failureDetail: null,
-      },
-    });
-
-    this.agentEvents.emit({
-      type: 'run-created',
-      bugId: bug.id,
-      runId: run.id,
-      status: AgentRunStatus.RUNNING,
-      message: 'Codex Runner 任务已创建',
-    });
-
-    void this.runAgent({
-      bug,
-      runId: run.id,
-      branchName,
-      prompt,
-      runtimeProject,
-    });
-
-    return run;
+      return run;
+    } catch (error) {
+      releaseBugLock();
+      throw error;
+    }
   }
 
   findRuns(bugId: string) {
@@ -150,6 +166,7 @@ export class AgentService {
     branchName: string;
     prompt: string;
     runtimeProject: RuntimeProject;
+    releaseBugLock: () => void;
   }) {
     try {
       if (!input.runtimeProject.repoUrl) {
@@ -190,6 +207,8 @@ export class AgentService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent 执行异常';
       await this.failRun(input.bug.id, input.runId, message);
+    } finally {
+      input.releaseBugLock();
     }
   }
 

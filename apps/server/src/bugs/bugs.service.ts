@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Bug, BugFailureReason, BugStatus, Prisma, UserRole } from '@prisma/client';
 import { AgentEventsService } from '../agent/agent-events.service';
+import { AgentTaskLockService } from '../agent/agent-task-lock.service';
 import { MergeDeliveryService } from '../agent/delivery/merge-delivery.service';
 import { redactSensitiveText } from '../agent/log-redactor';
 import { PreviewDeploymentService } from '../agent/preview/preview-deployment.service';
@@ -22,6 +23,7 @@ export class BugsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentEvents: AgentEventsService,
+    private readonly taskLocks: AgentTaskLockService,
     private readonly projectsService: ProjectsService,
     private readonly previewDeploymentService: PreviewDeploymentService,
     private readonly mergeDeliveryService: MergeDeliveryService,
@@ -195,27 +197,45 @@ export class BugsService {
       throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
     }
 
-    await this.prisma.bug.update({
-      where: { id },
-      data: { status: BugStatus.PROCESSING },
-    });
+    const releaseBugLock = this.taskLocks.acquireNow(
+      AgentTaskLockService.bugLockKey(bug.id),
+      `验收合并：${bug.title}`,
+    );
+    if (!releaseBugLock) {
+      throw new BadRequestException(`Bug ${id} already has an active Agent task`);
+    }
 
-    this.agentEvents.emit({
-      type: 'status',
-      bugId: id,
-      status: BugStatus.PROCESSING,
-      message: '验收已通过，开始后台合并代码',
-    });
+    try {
+      await this.prisma.bug.update({
+        where: { id },
+        data: { status: BugStatus.PROCESSING },
+      });
 
-    void this.completeAcceptedBugMerge(bug);
+      this.agentEvents.emit({
+        type: 'status',
+        bugId: id,
+        status: BugStatus.PROCESSING,
+        message: '验收已通过，开始后台合并代码',
+      });
 
-    return this.findOne(id);
+      void this.completeAcceptedBugMerge(bug, releaseBugLock);
+
+      return this.findOne(id);
+    } catch (error) {
+      releaseBugLock();
+      throw error;
+    }
   }
 
 
-  private async completeAcceptedBugMerge(bug: Bug) {
+  private async completeAcceptedBugMerge(bug: Bug, releaseBugLock: () => void) {
     try {
-      await this.mergeDeliveryService.mergeAcceptedBug(bug);
+      await this.taskLocks.runExclusive(
+        AgentTaskLockService.mergeLockKey(bug.projectKey, bug.targetBranch),
+        `合并分支：${bug.projectKey}/${bug.targetBranch}`,
+        () => this.mergeDeliveryService.mergeAcceptedBug(bug),
+        () => this.appendLatestRunLog(bug.id, `目标分支 ${bug.targetBranch} 正在执行其他合并任务，当前验收合并已进入等待队列`),
+      );
       await this.cleanupAcceptedBugPreview(bug);
       await this.prisma.bug.update({
         where: { id: bug.id },
@@ -249,6 +269,8 @@ export class BugsService {
         status: BugStatus.FAILED,
         message,
       });
+    } finally {
+      releaseBugLock();
     }
   }
 
