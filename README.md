@@ -417,6 +417,18 @@ server {
 - 静态资源路径错乱：优先检查平台生成的预览 base path 和 AI manifest 中的 `basePath` 是否与公开路径一致。
 - 页面仍是旧内容：刷新浏览器缓存，或确认当前 Bug 的新一轮 Agent 已清空并重新写入 `previewUrl`。
 
+
+## 局域网试用
+
+如需让同事通过局域网访问本机 AutoFix Agent，请参考 `docs/lan-trial-guide.md`。
+
+关键配置：
+
+- 后端 `HOST=0.0.0.0`，`PORT=13080`。
+- 前端使用 `pnpm dev:web:lan`，监听 `0.0.0.0:15173`。
+- 预览服务使用 `pnpm preview:server:lan`，监听 `0.0.0.0:8080`。
+- `AUTOFIX_PREVIEW_PUBLIC_BASE_URL` 必须配置为你的局域网 IP，例如 `http://192.168.1.23:8080/previews`，否则同事收到的验收链接可能是 `127.0.0.1`。
+
 ## Bug 状态模型
 
 Bug 现在只保留一个主状态字段 `status`，不再维护独立 `qaStatus`，避免“处理状态”和“验收状态”重复表达。当前状态流为：

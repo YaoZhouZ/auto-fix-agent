@@ -12,6 +12,7 @@ export type PreviewDeployInput = {
   runId: string;
   branchName: string;
   commitSha: string;
+  onLog?: (message: string) => Promise<void>;
 };
 
 export type PreviewDeployResult = {
@@ -34,20 +35,26 @@ export class PreviewDeploymentService {
   async deploy(input: PreviewDeployInput): Promise<PreviewDeployResult> {
     const preview = input.preview;
     const logs: string[] = [];
+    const log = async (message: string) => {
+      logs.push(message);
+      await input.onLog?.(message);
+    };
 
     if (!preview) {
-      return { skipped: true, logs: ['项目未启用预览部署，无法自动生成验收链接'] };
+      await log('项目未启用预览部署，无法自动生成验收链接');
+      return { skipped: true, logs };
     }
 
     if (preview.provider === 'STATIC_NGINX') {
-      return this.deployStaticNginx(input, preview, logs);
+      return this.deployStaticNginx(input, preview, logs, log);
     }
 
     if (preview.provider === 'AI_STATIC') {
-      return this.deployAiStatic(input, preview, logs);
+      return this.deployAiStatic(input, preview, logs, log);
     }
 
-    return { skipped: true, logs: [`不支持的预览部署模式：${preview.provider}`] };
+    await log(`不支持的预览部署模式：${preview.provider}`);
+    return { skipped: true, logs };
   }
 
   async cleanup(previewUrl: string | null | undefined, preview?: PreviewConfig) {
@@ -68,7 +75,7 @@ export class PreviewDeploymentService {
     await rm(join(previewTarget.deployRoot, previewId), { recursive: true, force: true });
   }
 
-  private async deployStaticNginx(input: PreviewDeployInput, preview: PreviewConfig, logs: string[]) {
+  private async deployStaticNginx(input: PreviewDeployInput, preview: PreviewConfig, logs: string[], log: (message: string) => Promise<void>) {
     this.assertStaticConfig(preview);
 
     const previewId = this.buildPreviewId(input.bugId, input.runId);
@@ -79,17 +86,20 @@ export class PreviewDeploymentService {
     const sourcePath = this.resolveWorkspacePath(input.workspacePath, distDir);
     const targetPath = join(previewTarget.deployRoot, previewId);
 
-    logs.push(`开始构建静态预览：${buildCommand}`);
-    const buildResult = await runShellCommand(buildCommand, { cwd: input.workspacePath });
+    await log(`开始构建静态预览：${buildCommand}`);
+    const buildResult = await runShellCommand(buildCommand, {
+      cwd: input.workspacePath,
+      timeoutMs: this.previewBuildTimeoutMs(),
+    });
     if (buildResult.stdout.trim()) {
-      logs.push(`[preview:stdout] ${buildResult.stdout.trim()}`);
+      await log(`[preview:stdout] ${buildResult.stdout.trim()}`);
     }
     if (buildResult.stderr.trim()) {
-      logs.push(`[preview:stderr] ${buildResult.stderr.trim()}`);
+      await log(`[preview:stderr] ${buildResult.stderr.trim()}`);
     }
 
     await this.assertPublishableArtifact(input.workspacePath, sourcePath);
-    await this.publishArtifact(sourcePath, targetPath, logs);
+    await this.publishArtifact(sourcePath, targetPath, log);
 
     return {
       skipped: false,
@@ -99,26 +109,26 @@ export class PreviewDeploymentService {
     } satisfies PreviewDeployResult;
   }
 
-  private async deployAiStatic(input: PreviewDeployInput, preview: PreviewConfig, logs: string[]) {
+  private async deployAiStatic(input: PreviewDeployInput, preview: PreviewConfig, logs: string[], log: (message: string) => Promise<void>) {
     this.assertAiStaticConfig();
 
     const previewId = this.buildPreviewId(input.bugId, input.runId);
     const previewTarget = this.resolvePreviewTarget();
     const basePath = this.buildPreviewBasePath(previewId);
 
-    logs.push(`开始 AI 静态预览适配：previewId=${previewId}, basePath=${basePath}`);
+    await log(`开始 AI 静态预览适配：previewId=${previewId}, basePath=${basePath}`);
     const adapterResult = await this.previewAdapter.adapt({
       workspacePath: input.workspacePath,
       previewId,
       basePath,
       preview,
       onLog: async (message) => {
-        logs.push(message);
+        await log(message);
       },
     });
 
     const manifest = adapterResult.manifest;
-    this.logManifest(manifest, logs);
+    await this.logManifest(manifest, log);
 
     if (adapterResult.exitCode !== 0) {
       throw new Error(`AI 预览适配执行失败，退出码：${adapterResult.exitCode}`);
@@ -136,7 +146,7 @@ export class PreviewDeploymentService {
     const targetPath = join(previewTarget.deployRoot, previewId);
 
     await this.assertPublishableArtifact(input.workspacePath, sourcePath);
-    await this.publishArtifact(sourcePath, targetPath, logs);
+    await this.publishArtifact(sourcePath, targetPath, log);
 
     return {
       skipped: false,
@@ -146,8 +156,8 @@ export class PreviewDeploymentService {
     } satisfies PreviewDeployResult;
   }
 
-  private async publishArtifact(sourcePath: string, targetPath: string, logs: string[]) {
-    logs.push(`复制静态预览产物：${sourcePath} -> ${targetPath}`);
+  private async publishArtifact(sourcePath: string, targetPath: string, log: (message: string) => Promise<void>) {
+    await log(`复制静态预览产物：${sourcePath} -> ${targetPath}`);
     await rm(targetPath, { recursive: true, force: true });
     await cp(sourcePath, targetPath, { recursive: true });
   }
@@ -215,6 +225,10 @@ export class PreviewDeploymentService {
     return `${bugId.slice(0, 8)}-${runId.slice(0, 8)}`;
   }
 
+  private previewBuildTimeoutMs() {
+    return Number(process.env.AUTOFIX_PREVIEW_BUILD_TIMEOUT_MS || 10 * 60 * 1000);
+  }
+
   private buildVariables(input: PreviewDeployInput, previewId: string): PreviewVariables {
     return {
       previewId,
@@ -231,18 +245,18 @@ export class PreviewDeploymentService {
     return preview.provider === 'STATIC_NGINX' || preview.provider === 'AI_STATIC';
   }
 
-  private logManifest(manifest: PreviewAdapterManifest, logs: string[]) {
+  private async logManifest(manifest: PreviewAdapterManifest, log: (message: string) => Promise<void>) {
     if (manifest.success) {
-      logs.push(`AI 预览适配成功：projectType=${manifest.projectType ?? 'unknown'}, buildCommand=${manifest.buildCommand ?? '未提供'}, artifactDir=${manifest.artifactDir ?? '未提供'}`);
+      await log(`AI 预览适配成功：projectType=${manifest.projectType ?? 'unknown'}, buildCommand=${manifest.buildCommand ?? '未提供'}, artifactDir=${manifest.artifactDir ?? '未提供'}`);
       if (manifest.notes) {
-        logs.push(`AI 预览适配说明：${manifest.notes}`);
+        await log(`AI 预览适配说明：${manifest.notes}`);
       }
       return;
     }
 
-    logs.push(`AI 预览适配失败：${manifest.reason ?? manifest.notes ?? '未知原因'}`);
+    await log(`AI 预览适配失败：${manifest.reason ?? manifest.notes ?? '未知原因'}`);
     if (manifest.triedCommands?.length) {
-      logs.push(`AI 预览尝试命令：${manifest.triedCommands.join(', ')}`);
+      await log(`AI 预览尝试命令：${manifest.triedCommands.join(', ')}`);
     }
   }
 }

@@ -315,10 +315,8 @@ ${lastFailure}
         runId,
         branchName,
         commitSha: delivery.commitSha,
+        onLog: (message) => this.appendRunLog(runId, bugId, message),
       });
-      for (const log of previewResult.logs) {
-        await this.appendRunLog(runId, bugId, log);
-      }
       previewUrl = previewResult.previewUrl ?? null;
       if (!previewUrl) {
         throw new Error('预览部署未生成测试验收链接，请检查项目预览配置');

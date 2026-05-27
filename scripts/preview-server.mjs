@@ -4,7 +4,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const previewRoot = resolve(process.env.AUTOFIX_PREVIEW_ROOT || '/tmp/autofix-previews');
 const port = Number(process.env.AUTOFIX_PREVIEW_PORT || 8080);
-const host = process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
+const host = process.env.AUTOFIX_PREVIEW_BIND_HOST || process.env.AUTOFIX_PREVIEW_HOST || '127.0.0.1';
+const publicHost = process.env.AUTOFIX_PREVIEW_HOST || host;
 
 const mimeTypes = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -113,5 +114,6 @@ const server = createServer((req, res) => {
 
 server.listen(port, host, () => {
   console.log(`AutoFix preview server listening at http://${host}:${port}`);
+  console.log(`Preview public host hint: http://${publicHost}:${port}`);
   console.log(`Serving static previews from ${previewRoot}`);
 });

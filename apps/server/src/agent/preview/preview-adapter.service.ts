@@ -77,6 +77,8 @@ export class PreviewAdapterService {
 - allowModifyBuildConfig=false 时，不要修改 vite.config、next.config、nuxt.config、package.json 等构建配置，优先使用 CLI 参数或环境变量设置 base path。
 - 无论成功或失败，都必须把唯一的 JSON manifest 写入：${manifestPath}
 - manifest 必须是合法 JSON，不要包含 Markdown 代码块。
+- 构建命令必须适合非交互后台执行；如果命令要求输入发布内容、选择打包页面或等待人工确认，不要长时间等待。
+- 遇到交互式构建时，优先寻找项目已有的非交互参数、环境变量或脚本；如果无法确认，立即写入 success=false manifest，并说明需要配置非交互预览构建命令。
 
 平台输入：
 - previewId: ${input.previewId}
@@ -108,8 +110,9 @@ export class PreviewAdapterService {
 1. 检查 package.json、框架配置和目录结构。
 2. 优先使用 buildCommandHint；没有时尝试常见构建命令，例如 pnpm build、npm run build、yarn build。
 3. 对 Vite 项目优先通过构建参数设置 base path，例如 pnpm build -- --base=${input.basePath}。
-4. 对候选产物目录逐一校验，也可以根据框架识别结果选择其他静态目录。
-5. 如果无法构建或无法找到 index.html，输出 success=false manifest。`;
+4. 如果 buildCommandHint 或常见构建命令触发交互提示，停止继续等待，记录 triedCommands，并输出 success=false manifest。
+5. 对候选产物目录逐一校验，也可以根据框架识别结果选择其他静态目录。
+6. 如果无法构建或无法找到 index.html，输出 success=false manifest。`;
   }
 
   private async readManifest(manifestPath: string) {

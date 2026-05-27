@@ -97,7 +97,7 @@ const providerOptions: Array<{ value: PreviewProvider; label: string; descriptio
         <div v-if="previewForm.provider === 'STATIC_NGINX'" class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="preview-build-command">构建命令</label>
-            <input id="preview-build-command" v-model.trim="previewForm.buildCommand" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" placeholder="例如：pnpm build" />
+            <input id="preview-build-command" v-model.trim="previewForm.buildCommand" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" placeholder="例如：pnpm build 或 pnpm exec astro build" />
           </div>
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="preview-dist-dir">产物目录</label>
