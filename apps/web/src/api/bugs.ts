@@ -101,10 +101,16 @@ export function assignBug(id: string, assigneeId: string | null) {
 }
 
 
-export function handoffBug(id: string, detail?: string) {
+export function manualHandoffBug(id: string, detail?: string) {
   return request<Bug>(`/bugs/${id}/manual-handoff`, {
     method: 'POST',
     body: JSON.stringify({ detail }),
+  });
+}
+
+export function handoffBug(id: string) {
+  return request<Bug>(`/bugs/${id}/handoff`, {
+    method: 'POST',
   });
 }
 

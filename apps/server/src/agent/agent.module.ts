@@ -5,6 +5,7 @@ import { AgentFacadeService } from './agent-facade.service';
 import { AgentRunLogService } from './agent-run-log.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { MergeConflictFixService } from './delivery/merge-conflict-fix.service';
+import { ManualHandoffDeliveryService } from './manual-handoff-delivery.service';
 import { GitMergeService } from './delivery/git-merge.service';
 import { MergeDeliveryService } from './delivery/merge-delivery.service';
 import { TargetBranchSyncService } from './delivery/target-branch-sync.service';
@@ -30,7 +31,8 @@ import { WorkspaceService } from './workspace/workspace.service';
     WorkspaceService,
     PromptBuilderService,
     AgentService,
+    ManualHandoffDeliveryService,
   ],
-  exports: [AgentEventsService, AgentFacadeService, AgentService],
+  exports: [AgentEventsService, AgentFacadeService, AgentService, ManualHandoffDeliveryService],
 })
 export class AgentModule {}

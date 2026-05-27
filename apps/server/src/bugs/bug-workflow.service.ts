@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Bug, BugFailureReason, BugStatus } from '@prisma/client';
 import { AgentFacadeService } from '../agent/agent-facade.service';
+import { ManualHandoffDeliveryService } from '../agent/manual-handoff-delivery.service';
+import { AuthUser } from '../auth/auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BugArtifactCleanupService } from './bug-artifact-cleanup.service';
 import { bugInclude } from './bug.prisma-select';
@@ -12,6 +14,7 @@ export class BugWorkflowService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agentFacade: AgentFacadeService,
+    private readonly manualHandoffDeliveryService: ManualHandoffDeliveryService,
     private readonly bugArtifactCleanupService: BugArtifactCleanupService,
   ) {}
 
@@ -20,6 +23,10 @@ export class BugWorkflowService {
 
     if (bug.status !== BugStatus.PENDING_QA) {
       throw new BadRequestException(`Bug ${id} is not waiting for QA acceptance`);
+    }
+
+    if (bug.manualProcessing) {
+      return this.acceptManualHandoffQa(bug);
     }
 
     const releaseBugLock = this.agentFacade.acquireBugTaskLock(bug, '验收合并');
@@ -48,6 +55,42 @@ export class BugWorkflowService {
     }
   }
 
+  private async acceptManualHandoffQa(bug: Bug) {
+    await this.appendLatestRunLog(bug.id, '人工接管流程验收通过：仅更新 Bug 状态，不执行自动合并');
+
+    const updatedBug = await this.prisma.bug.update({
+      where: { id: bug.id },
+      data: {
+        status: BugStatus.RESOLVED,
+        qaFeedback: null,
+      },
+      include: bugInclude(),
+    });
+
+    this.agentFacade.emitFinished({
+      bugId: bug.id,
+      status: BugStatus.RESOLVED,
+      message: '测试已确认问题解决，Bug 已关闭，代码交付由人工流程处理',
+    });
+
+    return updatedBug;
+  }
+
+  async handoffDelivery(id: string, currentUser: AuthUser) {
+    const bug = await this.findBugOrThrow(id);
+
+    const releaseBugLock = this.agentFacade.acquireBugTaskLock(bug, '移交人工处理');
+    if (!releaseBugLock) {
+      throw new BadRequestException(`Bug ${id} already has an active Agent task`);
+    }
+
+    try {
+      return await this.manualHandoffDeliveryService.handoff(bug, currentUser);
+    } finally {
+      releaseBugLock();
+    }
+  }
+
   async rejectQa(id: string, rejectQaDto: RejectQaDto) {
     const bug = await this.findBugOrThrow(id);
 
@@ -60,7 +103,7 @@ export class BugWorkflowService {
       data: {
         status: BugStatus.QA_REJECTED,
         qaFeedback: rejectQaDto.feedback,
-        agentSummary: this.buildNextFixFocus(rejectQaDto.feedback),
+        agentSummary: bug.manualProcessing ? bug.agentSummary : this.buildNextFixFocus(rejectQaDto.feedback),
         failureReason: BugFailureReason.QA_REJECTED,
         failureDetail: rejectQaDto.feedback,
       },

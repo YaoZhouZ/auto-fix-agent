@@ -29,6 +29,7 @@ const emit = defineEmits<{
   assign: [assigneeId: string | null];
   assignToMe: [];
   handoff: [detail?: string];
+  handoffDelivery: [];
   startAgent: [];
 }>();
 
@@ -63,6 +64,15 @@ const canResolveManually = computed(() => Boolean(props.bug && !isAgentProcessin
 const canDeleteBug = computed(() => Boolean(props.bug && !isAgentProcessing.value));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
 const canManageAssignee = computed(() => Boolean(props.currentUser) && props.users.length > 0 && !props.isSubmitting);
+const canHandoffDelivery = computed(() => Boolean(
+  props.bug
+  && props.currentUser
+  && ['ADMIN', 'DEVELOPER'].includes(props.currentUser.role)
+  && props.bug.status === 'PENDING_QA'
+  && !props.bug.manualProcessing
+  && props.bug.branchName
+  && props.bug.commitSha,
+));
 const breadcrumbItems = computed(() => {
   if (!props.bug) {
     return [{ label: '项目管理', to: '/projects' }, { label: 'Bug 详情' }];
@@ -167,12 +177,37 @@ function confirmQaAccept() {
     return;
   }
 
-  const confirmed = window.confirm('系统将把当前修复分支合并到目标分支，合并成功后 Bug 自动关闭。确认继续？');
+  const message = props.bug.manualProcessing
+    ? '该 Bug 已移交人工处理，验收通过只会关闭 Bug，不会执行自动合并。确认继续？'
+    : '系统将把当前修复分支合并到目标分支，合并成功后 Bug 自动关闭。确认继续？';
+  const confirmed = window.confirm(message);
   if (!confirmed) {
     return;
   }
 
   emit('qaAccept');
+}
+
+
+function confirmHandoffDelivery() {
+  if (!props.bug) {
+    return;
+  }
+
+  const confirmed = window.confirm('该操作只会推送修复分支，不会合并目标分支；成功后本地工作区会被清理，后续发布、合并由开发人员人工处理。确认继续？');
+  if (!confirmed) {
+    return;
+  }
+
+  emit('handoffDelivery');
+}
+
+async function copyBranchName() {
+  if (!props.bug?.branchName) {
+    return;
+  }
+
+  await navigator.clipboard?.writeText(props.bug.branchName);
 }
 
 function applyQaRejectTemplate(template: string) {
@@ -347,6 +382,9 @@ function openRunLogs(run: AgentRun) {
             <BaseButton v-if="canResolveManually" :disabled="isSubmitting" @click="emit('resolve')">
               标记解决
             </BaseButton>
+            <BaseButton v-if="canHandoffDelivery" variant="primary" :disabled="isSubmitting" @click="confirmHandoffDelivery">
+              推送修复分支并移交人工处理
+            </BaseButton>
             <BaseButton v-if="canDeleteBug" variant="danger" :disabled="isSubmitting" @click="confirmDelete">
               删除 Bug
             </BaseButton>
@@ -488,6 +526,31 @@ function openRunLogs(run: AgentRun) {
               <dt class="text-xs text-slate-500 font-medium">提交 SHA</dt>
               <dd class="mt-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-slate-700" :title="bug.commitSha || ''">{{ bug.commitSha || '暂无' }}</dd>
             </div>
+            <div v-if="isManualIntervention">
+              <dt class="text-xs text-slate-500 font-medium">远程修复分支</dt>
+              <dd class="mt-2 flex min-w-0 items-center gap-2">
+                <a
+                  v-if="bug.reviewUrl"
+                  class="min-w-0 flex-1 truncate text-sm text-brand-700 hover:text-brand-800"
+                  :href="bug.reviewUrl.startsWith('http') ? bug.reviewUrl : undefined"
+                  :target="bug.reviewUrl.startsWith('http') ? '_blank' : undefined"
+                  rel="noreferrer"
+                  :title="bug.reviewUrl"
+                >
+                  {{ bug.branchName || bug.reviewUrl }}
+                </a>
+                <span v-else class="min-w-0 flex-1 truncate text-sm text-slate-700" :title="bug.branchName || ''">{{ bug.branchName || '暂无' }}</span>
+                <BaseButton v-if="bug.branchName" size="sm" @click="copyBranchName">复制</BaseButton>
+              </dd>
+            </div>
+            <div v-if="isManualIntervention">
+              <dt class="text-xs text-slate-500 font-medium">操作人</dt>
+              <dd class="mt-1 text-sm text-slate-700">{{ personName(bug.manualHandoffUser) }}</dd>
+            </div>
+            <div v-if="isManualIntervention">
+              <dt class="text-xs text-slate-500 font-medium">操作时间</dt>
+              <dd class="mt-1 text-sm text-slate-700">{{ bug.manualHandoffAt ? formatDateTime(bug.manualHandoffAt) : '暂无' }}</dd>
+            </div>
             <div v-if="!isManualIntervention">
               <dt class="text-xs text-slate-500 font-medium">测试验收页面</dt>
               <dd class="mt-2">
@@ -507,8 +570,8 @@ function openRunLogs(run: AgentRun) {
         </section>
 
         <section v-if="isManualIntervention" class="min-w-0 rounded-lg border border-amber-100 bg-amber-50/50 p-5">
-          <h3 class="text-base text-amber-900 font-semibold">人工处理</h3>
-          <p class="mt-3 text-sm text-amber-800 leading-6">该 Bug 已由人工处理，不再进入 AI 修复流程。</p>
+          <h3 class="text-base text-amber-900 font-semibold">已移交人工处理</h3>
+          <p class="mt-3 text-sm text-amber-800 leading-6">修复分支已推送，后续发布、合并由开发人员人工处理；测试验收通过只会关闭 Bug。</p>
           <p v-if="bug.failureDetail" class="mt-3 whitespace-pre-wrap break-words rounded-md bg-white px-3 py-2 text-sm text-amber-800 leading-6">{{ bug.failureDetail }}</p>
         </section>
 
@@ -532,7 +595,7 @@ function openRunLogs(run: AgentRun) {
           </div>
         </section>
 
-        <section v-if="!isManualIntervention" class="min-w-0 rounded-lg border border-slate-200 p-5">
+        <section class="min-w-0 rounded-lg border border-slate-200 p-5">
           <div class="flex items-center justify-between gap-3">
             <h3 class="text-base text-slate-900 font-semibold">测试验收</h3>
           </div>
@@ -562,8 +625,8 @@ function openRunLogs(run: AgentRun) {
             >
               打开验收页面
             </a>
-            <BaseButton variant="success" :disabled="isSubmitting || !bug.previewUrl" @click="confirmQaAccept">
-              验收通过并合并代码
+            <BaseButton variant="success" :disabled="isSubmitting || (!isManualIntervention && !bug.previewUrl)" @click="confirmQaAccept">
+              {{ isManualIntervention ? '验收通过并关闭 Bug' : '验收通过并合并代码' }}
             </BaseButton>
             <div class="rounded-lg bg-slate-50 p-3">
               <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>
@@ -581,10 +644,10 @@ function openRunLogs(run: AgentRun) {
             <textarea
               v-model="qaFeedback"
               class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-              placeholder="请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。"
+              :placeholder="isManualIntervention ? '请输入验收不通过原因，人工处理场景不会自动重新触发 AI。' : '请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。'"
             />
             <BaseButton variant="danger" :disabled="!canSubmitQaReject" @click="submitQaReject">
-              验收不通过，进入下一轮修复
+              {{ isManualIntervention ? '验收不通过，退回人工处理' : '验收不通过，进入下一轮修复' }}
             </BaseButton>
           </div>
           <p v-else class="mt-3 text-sm text-slate-500">交付后会进入测试验收，未通过时可携带反馈重新触发 Agent。</p>

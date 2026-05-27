@@ -27,7 +27,7 @@ export class DeliveryService {
       .split('\n')
       .filter((line) => line.trim())
       .map((line) => line.slice(3).replace(/^.* -> /, '').trim())
-      .filter((file) => Boolean(file) && !file.startsWith('.autofix-')); 
+      .filter((file) => Boolean(file) && !file.startsWith('.autofix-'));
   }
 
   async deliver(input: DeliverInput) {
@@ -43,7 +43,7 @@ export class DeliveryService {
     });
 
     const commitSha = (await runCommand('git', ['rev-parse', 'HEAD'], { cwd: input.workspacePath })).stdout.trim();
-    const branchUrl = await this.pushAndBuildBranchUrl(input.workspacePath, input.branchName);
+    const branchUrl = await this.pushBranch(input.workspacePath, input.branchName);
 
     return {
       changedFiles,
@@ -60,7 +60,7 @@ export class DeliveryService {
     await runCommand('git', ['push', 'origin', '--delete', branchName], { cwd: workspacePath });
   }
 
-  private async pushAndBuildBranchUrl(workspacePath: string, branchName: string) {
+  async pushBranch(workspacePath: string, branchName: string) {
     const remoteUrl = (await runCommand('git', ['remote', 'get-url', 'origin'], { cwd: workspacePath })).stdout.trim();
 
     await runCommand('git', ['push', '-u', 'origin', branchName], { cwd: workspacePath });

@@ -18,6 +18,15 @@ export function bugInclude() {
         enabled: true,
       },
     },
+    manualHandoffUser: {
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        role: true,
+        enabled: true,
+      },
+    },
     projectVersion: {
       select: {
         id: true,

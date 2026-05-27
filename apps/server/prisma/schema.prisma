@@ -47,45 +47,49 @@ enum ProjectVersionStatus {
 }
 
 model Bug {
-  id               String            @id @default(uuid())
-  title            String
-  description      String
-  reproduceSteps   String
-  expectedResult   String
-  actualResult     String
-  environment      String
-  projectKey       String
-  repoUrl          String
-  targetBranch     String
-  status           BugStatus         @default(PENDING)
-  manualProcessing Boolean           @default(false)
-  retryCount       Int               @default(0)
-  maxRetries       Int               @default(3)
-  prUrl            String?
-  branchName       String?
-  commitSha        String?
-  reviewUrl        String?
-  previewUrl       String?
-  qaFeedback       String?
-  agentSummary     String?
-  failureReason    BugFailureReason?
-  failureDetail    String?
-  reporterId       String?
-  assigneeId       String?
-  projectVersionId String?
-  reporter         User?             @relation("ReportedBugs", fields: [reporterId], references: [id], onDelete: SetNull)
-  assignee         User?             @relation("AssignedBugs", fields: [assigneeId], references: [id], onDelete: SetNull)
-  projectVersion   ProjectVersion?   @relation(fields: [projectVersionId], references: [id], onDelete: SetNull)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  runs             AgentRun[]
-  attachments      BugAttachment[]
+  id                  String            @id @default(uuid())
+  title               String
+  description         String
+  reproduceSteps      String
+  expectedResult      String
+  actualResult        String
+  environment         String
+  projectKey          String
+  repoUrl             String
+  targetBranch        String
+  status              BugStatus         @default(PENDING)
+  manualProcessing    Boolean           @default(false)
+  retryCount          Int               @default(0)
+  maxRetries          Int               @default(3)
+  prUrl               String?
+  branchName          String?
+  commitSha           String?
+  reviewUrl           String?
+  previewUrl          String?
+  qaFeedback          String?
+  agentSummary        String?
+  failureReason       BugFailureReason?
+  failureDetail       String?
+  manualHandoffAt     DateTime?
+  manualHandoffUserId String?
+  reporterId          String?
+  assigneeId          String?
+  projectVersionId    String?
+  reporter            User?             @relation("ReportedBugs", fields: [reporterId], references: [id], onDelete: SetNull)
+  assignee            User?             @relation("AssignedBugs", fields: [assigneeId], references: [id], onDelete: SetNull)
+  projectVersion      ProjectVersion?   @relation(fields: [projectVersionId], references: [id], onDelete: SetNull)
+  manualHandoffUser   User?             @relation("ManualHandoffBugs", fields: [manualHandoffUserId], references: [id], onDelete: SetNull)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  runs                AgentRun[]
+  attachments         BugAttachment[]
 
   @@index([status])
   @@index([projectKey])
   @@index([reporterId])
   @@index([assigneeId])
   @@index([projectVersionId])
+  @@index([manualHandoffUserId])
   @@index([failureReason])
   @@index([createdAt])
 }
@@ -137,6 +141,7 @@ model User {
   updatedAt    DateTime @updatedAt
   reportedBugs Bug[]    @relation("ReportedBugs")
   assignedBugs Bug[]    @relation("AssignedBugs")
+  manualHandoffBugs Bug[]    @relation("ManualHandoffBugs")
 
   @@index([role])
   @@index([deletedAt])

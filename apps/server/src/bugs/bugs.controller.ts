@@ -127,6 +127,11 @@ export class BugsController {
     return this.bugsService.manualHandoff(id, manualHandoffDto);
   }
 
+  @Post(':id/handoff')
+  handoffDelivery(@Param('id') id: string, @CurrentUser() currentUser: AuthUser) {
+    return this.bugWorkflowService.handoffDelivery(id, currentUser);
+  }
+
   @Post(':id/cancel')
   cancel(@Param('id') id: string) {
     return this.bugsService.cancel(id);

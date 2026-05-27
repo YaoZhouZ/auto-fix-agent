@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, rejectQa, resolveBug, startAgent, updateBug, updateBugStatus } from '../../../api/bugs';
+import { acceptQa, assignBug, cancelBug, createBug, createBugEventSource, deleteBug, getBug, handoffBug, listBugs, manualHandoffBug, rejectQa, resolveBug, startAgent, updateBug, updateBugStatus } from '../../../api/bugs';
 import { listActiveProjectVersions, listProjectVersions, listProjects } from '../../../api/projects';
 import { listAssignableUsers } from '../../../api/users';
 import { useMessage } from '../../../composables/useMessage';
@@ -243,8 +243,9 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isSubmitting.value = true;
 
     try {
+      const wasManualProcessing = selectedBug.value.manualProcessing;
       selectedBug.value = await acceptQa(selectedBug.value.id);
-      showToast('已开始后台合并代码，请在日志中查看进度', 'success');
+      showToast(wasManualProcessing ? '验收已通过，Bug 已关闭' : '已开始后台合并代码，请在日志中查看进度', 'success');
       if (selectedBug.value.status === 'PROCESSING' && !selectedBug.value.manualProcessing) {
         ensureEventSource(selectedBug.value.id);
       }
@@ -293,7 +294,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
   }
 
 
-  async function handoffCurrentBug(detail?: string) {
+  async function markManualHandoff(detail?: string) {
     if (!selectedBug.value) {
       return;
     }
@@ -302,8 +303,29 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     isSubmitting.value = true;
 
     try {
-      selectedBug.value = await handoffBug(selectedBug.value.id, detail);
+      selectedBug.value = await manualHandoffBug(selectedBug.value.id, detail);
       showToast('已标记为人工处理', 'success');
+    } catch (error) {
+      setError(error);
+    } finally {
+      isSubmitting.value = false;
+    }
+  }
+
+
+  async function handoffCurrentBug() {
+    if (!selectedBug.value) {
+      return;
+    }
+
+    clearMessages();
+    isSubmitting.value = true;
+
+    try {
+      selectedBug.value = await handoffBug(selectedBug.value.id);
+      showToast('修复分支已推送，已移交人工处理', 'success');
+      await loadBugDetail(selectedBug.value.id, false);
+      closeEventSource();
     } catch (error) {
       setError(error);
     } finally {
@@ -901,6 +923,7 @@ export function useBugWorkspace(auth?: { isAuthenticated: Ref<boolean>; token: R
     rejectQaResult,
     assignCurrentBug,
     handoffCurrentBug,
+    markManualHandoff,
     startAgentRun,
     resetForm,
     resetEditForm,

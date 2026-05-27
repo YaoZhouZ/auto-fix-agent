@@ -70,6 +70,8 @@ export type Bug = {
   assigneeId: string | null;
   reporter: AuthUser | null;
   assignee: AuthUser | null;
+  manualHandoffUser: AuthUser | null;
+  manualHandoffAt: string | null;
   createdAt: string;
   updatedAt: string;
   attachments?: BugAttachment[];

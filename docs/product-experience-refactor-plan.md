@@ -554,3 +554,16 @@ Bug 新建和编辑支持上传附件，用于补充截图、日志、录屏或�
 - `MergeDeliveryService` 进一步收敛为“验收合并编排”：准备合并上下文、执行修复分支 merge、最终验证、调用目标分支同步、删除修复分支和清理工作区。
 - 新增 `AgentFacadeService`，`BugWorkflowService` 不再直接依赖 Agent 锁、日志和合并服务，`AgentModule` 导出面收窄为 `AgentEventsService`、`AgentFacadeService`、`AgentService`。
 - 新增 Bug/Project 字段装饰器工具，减少 Create/Update DTO 中重复的 `class-validator` 声明，同时保持原有校验行为。
+
+## 人工接管交付通道
+
+本轮新增 `PENDING_QA` 阶段的开发接管能力，正常自动流程保持不变：
+
+- 新增 `POST /api/bugs/:id/handoff`，仅管理员和研发人员可在 `PENDING_QA + manualProcessing=false` 时触发。
+- 接管时复用 AI 修复工作区和修复分支：检查工作区、补充提交未提交变更、推送修复分支，并记录分支名、commit sha、分支链接、操作人和操作时间。
+- 推送成功后设置 `manualProcessing=true`，写入 Agent 日志，并清理该 Bug 本轮本地修复工作区；清理失败只记录日志，不回滚已推送分支。
+- 推送失败时不清理工作区、不设置人工接管，Bug 继续停留在 `PENDING_QA`，便于开发人员排查后重试。
+- `PENDING_QA + manualProcessing=true` 的 Bug 点击验收通过时，只更新为 `RESOLVED`，不再触发自动 merge/push/工作区清理。
+- 人工接管后的验收不通过只写入 `QA_REJECTED` 和反馈，不自动重启 AI，避免覆盖开发人员后续处理。
+- 前端详情页新增“推送修复分支并移交人工处理”按钮，并在接管后展示远程修复分支、commit sha、操作人、操作时间和复制分支名入口。
+- `RESOLVED` 语义调整为“测试确认问题已解决”，不再强绑定代码必须由系统自动合并完成。
