@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BugArtifactsModule } from '../bugs/bug-artifacts.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { AgentEventsService } from './agent-events.service';
 import { AgentFacadeService } from './agent-facade.service';
@@ -17,7 +18,7 @@ import { DependencyPreparationService } from './workspace/dependency-preparation
 import { WorkspaceService } from './workspace/workspace.service';
 
 @Module({
-  imports: [CodexRunnerModule, ProjectsModule, PreviewModule],
+  imports: [BugArtifactsModule, CodexRunnerModule, ProjectsModule, PreviewModule],
   providers: [
     AgentEventsService,
     AgentFacadeService,

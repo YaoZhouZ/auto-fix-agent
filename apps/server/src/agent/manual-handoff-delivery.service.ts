@@ -1,8 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AgentRunStatus, Bug, BugFailureReason, BugStatus, UserRole } from '@prisma/client';
-import { rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { AuthUser } from '../auth/auth.service';
+import { BugArtifactCleanupService } from '../bugs/bug-artifact-cleanup.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentFacadeService } from './agent-facade.service';
 import { DeliveryService } from './delivery/delivery.service';
@@ -14,6 +13,7 @@ export class ManualHandoffDeliveryService {
     private readonly prisma: PrismaService,
     private readonly agentFacade: AgentFacadeService,
     private readonly deliveryService: DeliveryService,
+    private readonly bugArtifactCleanupService: BugArtifactCleanupService,
   ) {}
 
   async handoff(bug: Bug, currentUser: AuthUser) {
@@ -40,6 +40,7 @@ export class ManualHandoffDeliveryService {
 
     try {
       await this.ensureWorkspaceBranch(workspacePath, branchName);
+      await this.deliveryService.cleanupInternalArtifacts(workspacePath);
       const changedFiles = await this.deliveryService.collectChangedFiles(workspacePath);
       if (changedFiles.length > 0) {
         await this.appendLog(bug.id, `检测到未提交变更，准备补充提交：${changedFiles.join(', ')}`);
@@ -48,6 +49,10 @@ export class ManualHandoffDeliveryService {
 
       const commitSha = (await runCommand('git', ['rev-parse', 'HEAD'], { cwd: workspacePath })).stdout.trim();
       const branchUrl = await this.deliveryService.pushBranch(workspacePath, branchName);
+      const upstreamPush = await this.deliveryService.pushBranchToRepoUpstream(bug.repoUrl, branchName);
+      if (upstreamPush) {
+        await this.appendLog(bug.id, `修复分支已同步到项目仓库真实远端：${upstreamPush.remoteUrl}`);
+      }
 
       await this.prisma.bug.update({
         where: { id: bug.id },
@@ -71,7 +76,7 @@ export class ManualHandoffDeliveryService {
       throw new BadRequestException(message);
     }
 
-    await this.cleanupWorkspace(bug.id, workspacePath);
+    await this.cleanupWorkspace(bug.id);
 
     this.agentFacade.emitStatus({
       bugId: bug.id,
@@ -83,8 +88,8 @@ export class ManualHandoffDeliveryService {
   }
 
   private assertCanHandoff(bug: Bug, currentUser: AuthUser) {
-    if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.DEVELOPER) {
-      throw new BadRequestException('只有管理员或研发人员可以移交人工处理');
+    if (currentUser.role !== UserRole.DEVELOPER) {
+      throw new BadRequestException('只有研发人员可以推送修复分支');
     }
 
     if (bug.status !== BugStatus.PENDING_QA) {
@@ -111,15 +116,16 @@ export class ManualHandoffDeliveryService {
   }
 
   private async commitPendingChanges(workspacePath: string, bug: Bug) {
+    await this.deliveryService.cleanupInternalArtifacts(workspacePath);
     await runCommand('git', ['add', '--all'], { cwd: workspacePath });
     await runCommand('git', ['-c', 'user.name=AutoFix Agent', '-c', 'user.email=autofix-agent@example.local', 'commit', '-m', `fix: ${bug.title} (${bug.id.slice(0, 8)})`], {
       cwd: workspacePath,
     });
   }
 
-  private async cleanupWorkspace(bugId: string, workspacePath: string) {
+  private async cleanupWorkspace(bugId: string) {
     try {
-      await rm(dirname(workspacePath), { recursive: true, force: true });
+      await this.bugArtifactCleanupService.cleanupWorkspace(bugId);
       await this.appendLog(bugId, '移交人工处理后已清理本地修复工作区');
     } catch (error) {
       const message = error instanceof Error ? error.message : '工作区清理失败';

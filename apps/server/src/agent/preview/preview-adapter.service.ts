@@ -42,24 +42,28 @@ export class PreviewAdapterService {
     const manifestPath = join(input.workspacePath, MANIFEST_FILE_NAME);
     await rm(manifestPath, { force: true });
 
-    const result = await this.codexExecRunner.run({
-      workspacePath: input.workspacePath,
-      prompt: this.buildPrompt(input, manifestPath),
-      logLabel: '启动 Codex CLI 执行 AI 预览适配',
-      lastMessageFileName: 'codex-preview-last-message.txt',
-      onLog: async (message) => {
-        await input.onLog?.(`[preview-adapter] ${message}`);
-      },
-    });
+    try {
+      const result = await this.codexExecRunner.run({
+        workspacePath: input.workspacePath,
+        prompt: this.buildPrompt(input, manifestPath),
+        logLabel: '启动 Codex CLI 执行 AI 预览适配',
+        lastMessageFileName: 'codex-preview-last-message.txt',
+        onLog: async (message) => {
+          await input.onLog?.(`[preview-adapter] ${message}`);
+        },
+      });
 
-    const manifest = await this.readManifest(manifestPath);
+      const manifest = await this.readManifest(manifestPath);
 
-    return {
-      manifest,
-      manifestPath,
-      exitCode: result.exitCode,
-      timedOut: result.timedOut,
-    };
+      return {
+        manifest,
+        manifestPath,
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+      };
+    } finally {
+      await rm(manifestPath, { force: true }).catch(() => undefined);
+    }
   }
 
   private buildPrompt(input: PreviewAdapterInput, manifestPath: string) {

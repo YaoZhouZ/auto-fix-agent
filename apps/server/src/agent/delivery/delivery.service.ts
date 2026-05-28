@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { access, readdir, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runCommand } from '../workspace/command-runner';
 
 type DeliverInput = {
@@ -18,6 +21,8 @@ export type DeliveryResult = {
 @Injectable()
 export class DeliveryService {
   async collectChangedFiles(workspacePath: string) {
+    await this.cleanupInternalArtifacts(workspacePath);
+
     const result = await runCommand('git', ['status', '--porcelain'], { cwd: workspacePath }).catch(() => ({
       stdout: '',
       stderr: '',
@@ -37,6 +42,7 @@ export class DeliveryService {
       throw new Error('没有检测到代码变更，无法提交修复分支');
     }
 
+    await this.cleanupInternalArtifacts(input.workspacePath);
     await runCommand('git', ['add', '--all'], { cwd: input.workspacePath });
     await runCommand('git', ['-c', 'user.name=AutoFix Agent', '-c', 'user.email=autofix-agent@example.local', 'commit', '-m', this.buildCommitMessage(input)], {
       cwd: input.workspacePath,
@@ -50,6 +56,15 @@ export class DeliveryService {
       commitSha,
       branchUrl,
     } satisfies DeliveryResult;
+  }
+
+  async cleanupInternalArtifacts(workspacePath: string) {
+    const entries = await readdir(workspacePath).catch(() => []);
+    await Promise.all(
+      entries
+        .filter((entry) => entry.startsWith('.autofix-'))
+        .map((entry) => rm(join(workspacePath, entry), { recursive: true, force: true })),
+    );
   }
 
   private buildCommitMessage(input: DeliverInput) {
@@ -66,6 +81,20 @@ export class DeliveryService {
     await runCommand('git', ['push', '-u', 'origin', branchName], { cwd: workspacePath });
 
     return this.buildBranchUrl(remoteUrl, branchName);
+  }
+
+  async pushBranchToRepoUpstream(repoUrl: string, branchName: string) {
+    const localRepoPath = await this.resolveLocalNonBareRepoPath(repoUrl);
+    if (!localRepoPath) {
+      return null;
+    }
+
+    await runCommand('git', ['push', '-u', 'origin', branchName], { cwd: localRepoPath });
+    const remoteUrl = (await runCommand('git', ['remote', 'get-url', 'origin'], { cwd: localRepoPath })).stdout.trim();
+    return {
+      localRepoPath,
+      remoteUrl,
+    };
   }
 
   private buildBranchUrl(remoteUrl: string, branchName: string) {
@@ -100,5 +129,24 @@ export class DeliveryService {
 
     const httpsMatch = remoteUrl.match(/^https:\/\/gitlab\.com\/(.+?)(?:\.git)?$/);
     return httpsMatch?.[1] ?? null;
+  }
+
+  private async resolveLocalNonBareRepoPath(repoUrl: string) {
+    const trimmedUrl = repoUrl.trim();
+    if (!trimmedUrl) {
+      return null;
+    }
+
+    let repoPath: string;
+    if (trimmedUrl.startsWith('file://')) {
+      repoPath = fileURLToPath(trimmedUrl);
+    } else if (isAbsolute(trimmedUrl) || trimmedUrl.startsWith('.')) {
+      repoPath = resolve(trimmedUrl);
+    } else {
+      return null;
+    }
+
+    const hasGitDir = await access(join(repoPath, '.git')).then(() => true).catch(() => false);
+    return hasGitDir ? repoPath : null;
   }
 }

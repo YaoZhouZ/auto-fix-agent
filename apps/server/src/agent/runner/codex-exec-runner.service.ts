@@ -32,7 +32,7 @@ type CodexJsonEvent = {
   };
 };
 
-const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class CodexExecRunnerService {

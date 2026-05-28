@@ -103,13 +103,17 @@ export class BugsController {
   }
 
   @Post(':id/qa/accept')
-  acceptQa(@Param('id') id: string) {
-    return this.bugWorkflowService.acceptQa(id);
+  acceptQa(@Param('id') id: string, @CurrentUser() currentUser: AuthUser) {
+    return this.bugWorkflowService.acceptQa(id, currentUser);
   }
 
   @Post(':id/qa/reject')
-  rejectQa(@Param('id') id: string, @Body() rejectQaDto: RejectQaDto) {
-    return this.bugWorkflowService.rejectQa(id, rejectQaDto);
+  rejectQa(
+    @Param('id') id: string,
+    @Body() rejectQaDto: RejectQaDto,
+    @CurrentUser() currentUser: AuthUser,
+  ) {
+    return this.bugWorkflowService.rejectQa(id, rejectQaDto, currentUser);
   }
 
   @Patch(':id/assignee')

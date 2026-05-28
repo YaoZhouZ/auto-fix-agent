@@ -1,15 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AgentRunStatus, Bug } from '@prisma/client';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { BugArtifactCleanupService } from '../../bugs/bug-artifact-cleanup.service';
 import { ProjectsService } from '../../projects/projects.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { redactSensitiveText } from '../log-redactor';
+import { runCommand, runShellCommand } from '../workspace/command-runner';
 import { GitMergeService } from './git-merge.service';
 import { MergeConflictFixService } from './merge-conflict-fix.service';
 import { MergeDeliveryInput } from './merge-delivery.types';
 import { TargetBranchSyncService } from './target-branch-sync.service';
-import { runCommand, runShellCommand } from '../workspace/command-runner';
-import { PrismaService } from '../../prisma/prisma.service';
 
 export type MergeDeliveryResult = {
   runId: string;
@@ -28,6 +27,7 @@ export class MergeDeliveryService {
     private readonly projectsService: ProjectsService,
     private readonly mergeConflictFixService: MergeConflictFixService,
     private readonly targetBranchSyncService: TargetBranchSyncService,
+    private readonly bugArtifactCleanupService: BugArtifactCleanupService,
   ) {}
 
   async mergeAcceptedBug(bug: Bug): Promise<MergeDeliveryResult> {
@@ -224,10 +224,10 @@ export class MergeDeliveryService {
     bugId: string;
     runId: string;
   }) {
-    const workspaceRoot = join('/tmp', 'autofix', input.bugId);
+    const workspaceRoot = this.bugArtifactCleanupService.workspaceRoot(input.bugId);
 
     try {
-      await rm(workspaceRoot, { recursive: true, force: true });
+      await this.bugArtifactCleanupService.cleanupWorkspace(input.bugId);
       await this.gitMergeService.appendRunLog(input, `已清理本地工作区：${workspaceRoot}`);
       return true;
     } catch (error) {

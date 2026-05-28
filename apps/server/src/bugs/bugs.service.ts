@@ -137,6 +137,9 @@ export class BugsService {
     const bug = await this.findBugOrThrow(id);
 
     if (bug.status === status) {
+      if (status === BugStatus.RESOLVED) {
+        await this.bugArtifactCleanupService.cleanupWorkspace(bug);
+      }
       return this.findOne(id);
     }
 
@@ -144,6 +147,10 @@ export class BugsService {
 
     if (bug.status === BugStatus.PROCESSING && !bug.manualProcessing) {
       throw new BadRequestException('Agent 修复中的 Bug 不允许手动修改状态');
+    }
+
+    if (status === BugStatus.RESOLVED) {
+      await this.bugArtifactCleanupService.cleanupWorkspace(bug);
     }
 
     return this.prisma.bug.update({
@@ -157,6 +164,7 @@ export class BugsService {
     const bug = await this.findBugOrThrow(id);
 
     if (bug.status === BugStatus.RESOLVED) {
+      await this.bugArtifactCleanupService.cleanupWorkspace(bug);
       return bug;
     }
 
@@ -167,6 +175,8 @@ export class BugsService {
     if (bug.status === BugStatus.CANCELED) {
       throw new BadRequestException(`Bug ${id} cannot be resolved after CANCELED`);
     }
+
+    await this.bugArtifactCleanupService.cleanupWorkspace(bug);
 
     return this.prisma.bug.update({
       where: { id },

@@ -18,7 +18,7 @@ export class BugArtifactCleanupService {
   async cleanupBug(bug: Bug) {
     await this.cleanupPreview(bug);
     await this.bugAttachmentService.cleanupBugFiles(bug.id);
-    await rm(join('/tmp', 'autofix', bug.id), { recursive: true, force: true });
+    await this.cleanupWorkspace(bug.id);
   }
 
   async cleanupPreview(bug: Bug) {
@@ -26,8 +26,17 @@ export class BugArtifactCleanupService {
     await this.previewDeploymentService.cleanup(bug.previewUrl, preview);
   }
 
+  async cleanupWorkspace(bugOrId: Pick<Bug, 'id'> | string) {
+    const bugId = typeof bugOrId === 'string' ? bugOrId : bugOrId.id;
+    await rm(this.workspaceRoot(bugId), { recursive: true, force: true });
+  }
+
   async cleanupMany(bugs: Bug[]) {
     await Promise.all(bugs.map((bug) => this.cleanupBug(bug)));
+  }
+
+  workspaceRoot(bugId: string) {
+    return join('/tmp', 'autofix', bugId);
   }
 
   private async resolvePreviewConfig(bug: Bug) {

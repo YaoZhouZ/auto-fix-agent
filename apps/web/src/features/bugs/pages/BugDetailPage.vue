@@ -64,10 +64,14 @@ const canResolveManually = computed(() => Boolean(props.bug && !isAgentProcessin
 const canDeleteBug = computed(() => Boolean(props.bug && !isAgentProcessing.value));
 const canSubmitQaReject = computed(() => qaFeedback.value.trim().length > 0 && !props.isSubmitting);
 const canManageAssignee = computed(() => Boolean(props.currentUser) && props.users.length > 0 && !props.isSubmitting);
+const canAcceptQa = computed(() => Boolean(
+  props.bug
+  && props.currentUser?.role === 'TESTER'
+  && props.bug.status === 'PENDING_QA'
+));
 const canHandoffDelivery = computed(() => Boolean(
   props.bug
-  && props.currentUser
-  && ['ADMIN', 'DEVELOPER'].includes(props.currentUser.role)
+  && props.currentUser?.role === 'DEVELOPER'
   && props.bug.status === 'PENDING_QA'
   && !props.bug.manualProcessing
   && props.bug.branchName
@@ -382,9 +386,6 @@ function openRunLogs(run: AgentRun) {
             <BaseButton v-if="canResolveManually" :disabled="isSubmitting" @click="emit('resolve')">
               标记解决
             </BaseButton>
-            <BaseButton v-if="canHandoffDelivery" variant="primary" :disabled="isSubmitting" @click="confirmHandoffDelivery">
-              推送修复分支并移交人工处理
-            </BaseButton>
             <BaseButton v-if="canDeleteBug" variant="danger" :disabled="isSubmitting" @click="confirmDelete">
               删除 Bug
             </BaseButton>
@@ -625,30 +626,48 @@ function openRunLogs(run: AgentRun) {
             >
               打开验收页面
             </a>
-            <BaseButton variant="success" :disabled="isSubmitting || (!isManualIntervention && !bug.previewUrl)" @click="confirmQaAccept">
+            <BaseButton
+              v-if="canHandoffDelivery"
+              variant="primary"
+              :disabled="isSubmitting"
+              @click="confirmHandoffDelivery"
+            >
+              推送修复分支
+            </BaseButton>
+            <BaseButton
+              v-else-if="canAcceptQa"
+              variant="success"
+              :disabled="isSubmitting || (!isManualIntervention && !bug.previewUrl)"
+              @click="confirmQaAccept"
+            >
               {{ isManualIntervention ? '验收通过并关闭 Bug' : '验收通过并合并代码' }}
             </BaseButton>
-            <div class="rounded-lg bg-slate-50 p-3">
-              <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <BaseButton
-                  v-for="template in qaRejectTemplates"
-                  :key="template.label"
-                  size="sm"
-                  @click="applyQaRejectTemplate(template.text)"
-                >
-                  {{ template.label }}
-                </BaseButton>
+            <p v-else class="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-500">
+              当前角色无可用的验收操作。
+            </p>
+            <template v-if="canAcceptQa">
+              <div class="rounded-lg bg-slate-50 p-3">
+                <p class="text-xs text-slate-500 font-medium">验收不通过反馈模板</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <BaseButton
+                    v-for="template in qaRejectTemplates"
+                    :key="template.label"
+                    size="sm"
+                    @click="applyQaRejectTemplate(template.text)"
+                  >
+                    {{ template.label }}
+                  </BaseButton>
+                </div>
               </div>
-            </div>
-            <textarea
-              v-model="qaFeedback"
-              class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-              :placeholder="isManualIntervention ? '请输入验收不通过原因，人工处理场景不会自动重新触发 AI。' : '请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。'"
-            />
-            <BaseButton variant="danger" :disabled="!canSubmitQaReject" @click="submitQaReject">
-              {{ isManualIntervention ? '验收不通过，退回人工处理' : '验收不通过，进入下一轮修复' }}
-            </BaseButton>
+              <textarea
+                v-model="qaFeedback"
+                class="min-h-28 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                :placeholder="isManualIntervention ? '请输入验收不通过原因，人工处理场景不会自动重新触发 AI。' : '请选择模板或输入验收不通过原因，Agent 下次会参考该反馈继续修复。'"
+              />
+              <BaseButton variant="danger" :disabled="!canSubmitQaReject" @click="submitQaReject">
+                {{ isManualIntervention ? '验收不通过，退回人工处理' : '验收不通过，进入下一轮修复' }}
+              </BaseButton>
+            </template>
           </div>
           <p v-else class="mt-3 text-sm text-slate-500">交付后会进入测试验收，未通过时可携带反馈重新触发 Agent。</p>
         </section>

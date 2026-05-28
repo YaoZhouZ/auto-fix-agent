@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Bug, BugFailureReason, BugStatus } from '@prisma/client';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { Bug, BugFailureReason, BugStatus, UserRole } from '@prisma/client';
 import { AgentFacadeService } from '../agent/agent-facade.service';
 import { ManualHandoffDeliveryService } from '../agent/manual-handoff-delivery.service';
 import { AuthUser } from '../auth/auth.service';
@@ -18,7 +18,9 @@ export class BugWorkflowService {
     private readonly bugArtifactCleanupService: BugArtifactCleanupService,
   ) {}
 
-  async acceptQa(id: string) {
+  async acceptQa(id: string, currentUser: AuthUser) {
+    this.assertTester(currentUser);
+
     const bug = await this.findBugOrThrow(id);
 
     if (bug.status !== BugStatus.PENDING_QA) {
@@ -91,7 +93,9 @@ export class BugWorkflowService {
     }
   }
 
-  async rejectQa(id: string, rejectQaDto: RejectQaDto) {
+  async rejectQa(id: string, rejectQaDto: RejectQaDto, currentUser: AuthUser) {
+    this.assertTester(currentUser);
+
     const bug = await this.findBugOrThrow(id);
 
     if (bug.status !== BugStatus.PENDING_QA) {
@@ -167,6 +171,12 @@ export class BugWorkflowService {
 
   private appendLatestRunLog(bugId: string, message: string) {
     return this.agentFacade.appendLatestRunLog(bugId, message);
+  }
+
+  private assertTester(currentUser: AuthUser) {
+    if (currentUser.role !== UserRole.TESTER) {
+      throw new ForbiddenException('只有测试人员可以执行验收操作');
+    }
   }
 
   private buildNextFixFocus(feedback: string) {
