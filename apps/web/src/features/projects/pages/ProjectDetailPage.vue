@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import BaseButton from '../../../components/BaseButton.vue';
 import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { deleteProject, deleteProjectVersion, getProjectBoard } from '../../../api/projects';
 import { useMessage } from '../../../composables/useMessage';
@@ -18,13 +18,71 @@ const isProjectDeleting = ref(false);
 const errorMessage = ref('');
 const versionErrorMessage = ref('');
 const message = useMessage();
+const isProjectActionMenuOpen = ref(false);
+const projectActionMenuRef = ref<HTMLElement | null>(null);
 
 onMounted(() => {
   void loadProject();
+  document.addEventListener('click', handleDocumentClick);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleDocumentClick);
 });
 
 watch(() => route.params.projectKey, () => {
   void loadProject();
+});
+
+const statsCards = computed(() => {
+  if (!projectStats.value) {
+    return [];
+  }
+
+  return [
+    {
+      label: '总 Bug',
+      value: projectStats.value.total,
+      class: 'bg-slate-100/90 ring-slate-200/80',
+      labelClass: 'text-slate-600',
+      valueClass: 'text-slate-950',
+    },
+    {
+      label: '待修复',
+      value: projectStats.value.pendingFix,
+      class: 'bg-amber-50 ring-amber-100',
+      labelClass: 'text-amber-700',
+      valueClass: 'text-amber-900',
+    },
+    {
+      label: '修复中',
+      value: projectStats.value.processing,
+      class: 'bg-blue-50 ring-blue-100',
+      labelClass: 'text-blue-700',
+      valueClass: 'text-blue-900',
+    },
+    {
+      label: '待验收',
+      value: projectStats.value.pendingQa,
+      class: 'bg-purple-50 ring-purple-100',
+      labelClass: 'text-purple-700',
+      valueClass: 'text-purple-900',
+    },
+    {
+      label: '失败',
+      value: projectStats.value.failed,
+      class: 'bg-red-50 ring-red-100',
+      labelClass: 'text-red-700',
+      valueClass: 'text-red-900',
+    },
+    {
+      label: '已完成',
+      value: projectStats.value.resolved,
+      class: 'bg-emerald-50 ring-emerald-100',
+      labelClass: 'text-emerald-700',
+      valueClass: 'text-emerald-900',
+    },
+  ];
 });
 
 async function loadProject() {
@@ -75,6 +133,7 @@ async function removeProject() {
     errorMessage.value = error instanceof Error ? error.message : '项目删除失败';
   } finally {
     isProjectDeleting.value = false;
+    isProjectActionMenuOpen.value = false;
   }
 }
 
@@ -113,6 +172,10 @@ function currentProjectKey() {
 
 function navigateTo(path: string) {
   void router.push(path);
+}
+
+function toggleProjectActionMenu() {
+  isProjectActionMenuOpen.value = !isProjectActionMenuOpen.value;
 }
 
 function navigateToVersionForm(path: string) {
@@ -181,6 +244,48 @@ function previewConfigItems(config: PreviewConfig) {
   return items.filter((item) => item.value !== undefined && item.value !== '');
 }
 
+async function copyText(text: string | undefined, label: string) {
+  if (!text) {
+    return;
+  }
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      fallbackCopyText(text);
+    }
+    message.showMessage(`${label}已复制`, 'success');
+  } catch {
+    message.showMessage(`${label}复制失败`, 'error');
+  }
+}
+
+function fallbackCopyText(text: string) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', 'true');
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!isProjectActionMenuOpen.value) {
+    return;
+  }
+
+  const target = event.target;
+  if (target instanceof Node && projectActionMenuRef.value?.contains(target)) {
+    return;
+  }
+
+  isProjectActionMenuOpen.value = false;
+}
+
 </script>
 
 <template>
@@ -191,10 +296,46 @@ function previewConfigItems(config: PreviewConfig) {
       @navigate="navigateTo"
     >
       <template #actions>
-        <BaseButton v-if="project" variant="danger" :disabled="isProjectDeleting" @click="removeProject">
-          {{ isProjectDeleting ? '删除中...' : '删除项目' }}
-        </BaseButton>
         <BaseButton v-if="project" variant="primary" @click="navigateTo(`/projects/${project.projectKey}/edit`)">编辑</BaseButton>
+        <div v-if="project" ref="projectActionMenuRef" class="relative">
+          <button
+            class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"
+            type="button"
+            :aria-expanded="isProjectActionMenuOpen"
+            aria-haspopup="menu"
+            title="更多操作"
+            @click.stop="toggleProjectActionMenu"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
+          </button>
+
+          <div
+            v-if="isProjectActionMenuOpen"
+            class="absolute right-0 top-full z-30 mt-2 w-44 rounded-xl border border-slate-200/70 bg-white p-1.5 shadow-xl shadow-slate-900/10 ring-1 ring-black/5"
+            role="menu"
+            @click.stop
+          >
+            <button
+              class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-500 transition hover:bg-red-50/80 disabled:cursor-not-allowed disabled:opacity-50"
+              type="button"
+              :disabled="isProjectDeleting"
+              @click="removeProject"
+            >
+              <svg class="h-4 w-4 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h16" />
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+                <path d="M6 7l1 13h10l1-13" />
+                <path d="M9 7V4h6v3" />
+              </svg>
+              {{ isProjectDeleting ? '删除中...' : '删除项目' }}
+            </button>
+          </div>
+        </div>
       </template>
     </BreadcrumbHeader>
 
@@ -212,22 +353,39 @@ function previewConfigItems(config: PreviewConfig) {
       </div>
 
       <dl v-if="projectStats" class="grid grid-cols-6 gap-3 max-xl:grid-cols-3 max-sm:grid-cols-2">
-        <div class="rounded-lg bg-slate-50 p-4"><dt class="text-xs text-slate-500 font-medium">总 Bug</dt><dd class="mt-1 text-2xl text-slate-900 font-semibold">{{ projectStats.total }}</dd></div>
-        <div class="rounded-lg bg-amber-50 p-4"><dt class="text-xs text-amber-700 font-medium">待修复</dt><dd class="mt-1 text-2xl text-amber-900 font-semibold">{{ projectStats.pendingFix }}</dd></div>
-        <div class="rounded-lg bg-blue-50 p-4"><dt class="text-xs text-blue-700 font-medium">修复中</dt><dd class="mt-1 text-2xl text-blue-900 font-semibold">{{ projectStats.processing }}</dd></div>
-        <div class="rounded-lg bg-purple-50 p-4"><dt class="text-xs text-purple-700 font-medium">待验收</dt><dd class="mt-1 text-2xl text-purple-900 font-semibold">{{ projectStats.pendingQa }}</dd></div>
-        <div class="rounded-lg bg-red-50 p-4"><dt class="text-xs text-red-700 font-medium">失败</dt><dd class="mt-1 text-2xl text-red-900 font-semibold">{{ projectStats.failed }}</dd></div>
-        <div class="rounded-lg bg-emerald-50 p-4"><dt class="text-xs text-emerald-700 font-medium">已完成</dt><dd class="mt-1 text-2xl text-emerald-900 font-semibold">{{ projectStats.resolved }}</dd></div>
+        <div
+          v-for="card in statsCards"
+          :key="card.label"
+          :class="['rounded-xl p-4 ring-1', card.class]"
+        >
+          <dt :class="['text-xs font-medium', card.labelClass]">{{ card.label }}</dt>
+          <dd :class="['mt-1 text-2xl font-semibold tabular-nums', card.valueClass]">{{ card.value }}</dd>
+        </div>
       </dl>
 
-      <dl class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
-        <div class="rounded-lg bg-slate-50 p-4">
-          <dt class="text-xs text-slate-500 font-medium">仓库地址</dt>
-          <dd class="mt-1 break-all text-sm text-slate-900 font-semibold">{{ project.repoUrl || '未配置' }}</dd>
+      <dl class="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 max-lg:grid-cols-1">
+        <div class="rounded-lg bg-white p-4 shadow-sm shadow-slate-900/5 ring-1 ring-black/5">
+          <dt class="flex items-center justify-between gap-3 text-xs text-slate-500 font-medium">
+            <span>仓库地址</span>
+            <button
+              v-if="project.repoUrl"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              type="button"
+              title="复制仓库地址"
+              aria-label="复制仓库地址"
+              @click="copyText(project.repoUrl, '仓库地址')"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </button>
+          </dt>
+          <dd class="mt-2 break-all font-mono text-sm text-slate-900">{{ project.repoUrl || '未配置' }}</dd>
         </div>
-        <div class="rounded-lg bg-slate-50 p-4 md:col-span-2">
+        <div class="rounded-lg bg-white p-4 shadow-sm shadow-slate-900/5 ring-1 ring-black/5">
           <dt class="text-xs text-slate-500 font-medium">默认环境说明</dt>
-          <dd class="mt-1 whitespace-pre-wrap text-sm text-slate-900 font-semibold">{{ project.defaultEnvironment || '未配置' }}</dd>
+          <dd class="mt-2 whitespace-pre-wrap text-sm text-slate-900">{{ project.defaultEnvironment || '未配置' }}</dd>
         </div>
       </dl>
 
@@ -256,7 +414,7 @@ function previewConfigItems(config: PreviewConfig) {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
-              <tr v-for="version in versions" :key="version.id" class="cursor-pointer transition hover:bg-slate-50" @click="navigateToVersionBugs(version)">
+              <tr v-for="version in versions" :key="version.id" class="group cursor-pointer transition hover:bg-slate-50" @click="navigateToVersionBugs(version)">
                 <td class="px-4 py-3 text-slate-900 font-medium">{{ version.name }}</td>
                 <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ version.targetBranch }}</td>
                 <td class="px-4 py-3 text-slate-500">{{ version.description || '暂无' }}</td>
@@ -264,7 +422,7 @@ function previewConfigItems(config: PreviewConfig) {
                   <div class="inline-flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition group-hover:text-slate-700 hover:bg-slate-100 hover:text-brand-700"
                       title="编辑版本"
                       aria-label="编辑版本"
                       @click.stop="navigateToVersionForm(`/projects/${project?.projectKey}/versions/${version.id}/edit`)"
@@ -276,7 +434,7 @@ function previewConfigItems(config: PreviewConfig) {
                     </button>
                     <button
                       type="button"
-                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition group-hover:text-slate-700 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
                       :disabled="versions.length <= 1 || isVersionDeleting"
                       :title="versions.length <= 1 ? '最后一个版本不能删除' : '删除版本'"
                       aria-label="删除版本"
@@ -304,7 +462,21 @@ function previewConfigItems(config: PreviewConfig) {
       <section class="rounded-lg border border-slate-200 p-5">
         <h3 class="text-base text-slate-900 font-semibold">验证命令</h3>
         <div v-if="project.validationCommands.length" class="mt-3 grid gap-2">
-          <code v-for="command in project.validationCommands" :key="command" class="rounded-md bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100">{{ command }}</code>
+          <div v-for="command in project.validationCommands" :key="command" class="group relative">
+            <code class="block rounded-lg bg-slate-950 px-3 py-2 pr-10 font-mono text-xs text-slate-100 shadow-sm">{{ command }}</code>
+            <button
+              class="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 opacity-0 transition group-hover:opacity-100 hover:bg-white/10 hover:text-white"
+              type="button"
+              title="复制该命令"
+              aria-label="复制该命令"
+              @click="copyText(command, '验证命令')"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </button>
+          </div>
         </div>
         <p v-else class="mt-3 text-sm text-slate-500">暂无验证命令。</p>
       </section>
