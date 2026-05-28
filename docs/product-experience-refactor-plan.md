@@ -499,6 +499,8 @@ Agent 工作区默认创建在 `/tmp/autofix/{bugId}/{runId}/repo`。
 - 预览部署阶段的日志改为实时写入 AgentRun 并通过 SSE 推送，避免 AI 静态预览适配或构建长时间执行时页面看起来“无响应”。
 - AI 静态预览适配提示词已明确要求构建命令必须非交互；如果遇到需要输入发布内容、选择打包页面或等待人工确认的构建流程，应尽快失败并提示配置非交互预览构建命令。
 - `.autofix-preview-manifest.json` 属于平台内部临时文件，读取后立即清理；修复分支提交和研发推送前会再次清理 `.autofix-*` 内部产物，避免污染业务仓库。
+- Agent 修复分支提交后会通过 `git show --format= --find-renames <commitSha>` 生成代码变更快照，保存到 `AgentRun.diffText`，前端使用 `diff2html` 只读展示，研发可先查看修改前后对比再决定是否推送修复分支。
+- 代码变更快照默认最大保存 2MB，可通过 `AUTOFIX_MAX_DIFF_BYTES` 调整；Git diff 采集阶段会按字节限制输出并终止超限进程，超过上限时只保存提示信息，避免大 diff 压垮后端内存、数据库和页面。
 
 
 ## 局域网试用
@@ -563,7 +565,7 @@ Bug 新建和编辑支持上传附件，用于补充截图、日志、录屏或�
 - 新增 `POST /api/bugs/:id/handoff`，仅研发人员可在 `PENDING_QA + manualProcessing=false` 时触发。
 - 接管时复用 AI 修复工作区和修复分支：检查工作区、补充提交未提交变更、推送修复分支，并记录分支名、commit sha、分支链接、操作人和操作时间。
 - 如果项目仓库配置为本地非裸仓库路径，研发接管推送会先推送到该本地仓库，再从本地仓库继续推送同名修复分支到它配置的真实远端，确保研发能从 Git 服务器看到修复分支。
-- 推送成功后设置 `manualProcessing=true`，写入 Agent 日志，并清理该 Bug 本轮本地修复工作区；清理失败只记录日志，不回滚已推送分支。
+- 推送成功后设置 `manualProcessing=true`，写入 Agent 日志，清空 `previewUrl`，并清理该 Bug 本轮本地修复工作区和测试预览产物；清理失败只记录日志，不回滚已推送分支。
 - 推送失败时不清理工作区、不设置人工接管，Bug 继续停留在 `PENDING_QA`，便于开发人员排查后重试。
 - `PENDING_QA + manualProcessing=true` 的 Bug 点击验收通过时，只更新为 `RESOLVED`，不再触发自动 merge/push/工作区清理。
 - 人工接管后的验收不通过只写入 `QA_REJECTED` 和反馈，不自动重启 AI，避免覆盖开发人员后续处理。

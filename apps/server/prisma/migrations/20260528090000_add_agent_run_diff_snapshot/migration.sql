@@ -1,0 +1,2 @@
+ALTER TABLE "AgentRun" ADD COLUMN "diffText" TEXT;
+ALTER TABLE "AgentRun" ADD COLUMN "diffTooLarge" BOOLEAN NOT NULL DEFAULT false;

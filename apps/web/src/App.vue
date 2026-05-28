@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
-import MessageBanner from './features/bugs/components/MessageBanner.vue';
 import BugWorkspaceLayout from './features/bugs/components/BugWorkspaceLayout.vue';
 import { useAuth } from './features/auth/composables/useAuth';
 import { useBugWorkspace } from './features/bugs/composables/useBugWorkspace';
-import { useMessage } from './composables/useMessage';
 
 const route = useRoute();
 const auth = useAuth();
 const bugWorkspace = useBugWorkspace({ isAuthenticated: auth.isAuthenticated, token: auth.token });
-const message = useMessage();
 const isLoginRoute = computed(() => route.name === 'login');
 const isProjectRoute = computed(() => typeof route.name === 'string' && route.name.startsWith('project'));
 const isDashboardRoute = computed(() => route.name === 'dashboard');
@@ -27,16 +24,6 @@ function assignBugToCurrentUser() {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed left-1/2 top-4 z-50 grid w-[min(92vw,420px)] -translate-x-1/2 gap-2">
-    <MessageBanner
-      v-for="toast in message.messages.value"
-      :key="toast.id"
-      class="pointer-events-auto"
-      :message="toast.message"
-      :tone="toast.tone"
-    />
-  </div>
-
   <div v-if="auth.isInitializing.value" class="min-h-screen flex items-center justify-center bg-slate-100 text-sm text-slate-500">
     正在检查登录状态...
   </div>

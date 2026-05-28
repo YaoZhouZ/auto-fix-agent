@@ -120,6 +120,8 @@ model AgentRun {
   prompt        String
   logs          String         @default("")
   changedFiles  Json?
+  diffText      String?
+  diffTooLarge  Boolean        @default(false)
   errorMessage  String?
   startedAt     DateTime       @default(now())
   finishedAt    DateTime?

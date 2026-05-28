@@ -16,7 +16,11 @@ export type DeliveryResult = {
   changedFiles: string[];
   commitSha: string;
   branchUrl: string;
+  diffText: string | null;
+  diffTooLarge: boolean;
 };
+
+const DEFAULT_MAX_DIFF_BYTES = 2 * 1024 * 1024;
 
 @Injectable()
 export class DeliveryService {
@@ -49,12 +53,15 @@ export class DeliveryService {
     });
 
     const commitSha = (await runCommand('git', ['rev-parse', 'HEAD'], { cwd: input.workspacePath })).stdout.trim();
+    const diffSnapshot = await this.collectCommitDiff(input.workspacePath, commitSha);
     const branchUrl = await this.pushBranch(input.workspacePath, input.branchName);
 
     return {
       changedFiles,
       commitSha,
       branchUrl,
+      diffText: diffSnapshot.diffText,
+      diffTooLarge: diffSnapshot.diffTooLarge,
     } satisfies DeliveryResult;
   }
 
@@ -81,6 +88,34 @@ export class DeliveryService {
     await runCommand('git', ['push', '-u', 'origin', branchName], { cwd: workspacePath });
 
     return this.buildBranchUrl(remoteUrl, branchName);
+  }
+
+  async collectCommitDiff(workspacePath: string, commitSha: string) {
+    const maxBytes = this.maxDiffBytes();
+    const result = await runCommand('git', ['show', '--format=', '--find-renames', commitSha], {
+      cwd: workspacePath,
+      maxOutputBytes: maxBytes,
+    });
+    const diff = result.stdout.trim();
+
+    if (result.outputTruncated) {
+      return {
+        diffText: [
+          `diff --git a/变更过大 b/变更过大`,
+          `--- a/变更过大`,
+          `+++ b/变更过大`,
+          `@@ -1 +1 @@`,
+          `-代码变更超过 ${maxBytes} bytes，平台未保存完整 diff。`,
+          `+请在本地检出修复分支查看完整代码变更。`,
+        ].join('\n'),
+        diffTooLarge: true,
+      };
+    }
+
+    return {
+      diffText: diff || null,
+      diffTooLarge: false,
+    };
   }
 
   async pushBranchToRepoUpstream(repoUrl: string, branchName: string) {
@@ -148,5 +183,10 @@ export class DeliveryService {
 
     const hasGitDir = await access(join(repoPath, '.git')).then(() => true).catch(() => false);
     return hasGitDir ? repoPath : null;
+  }
+
+  private maxDiffBytes() {
+    const value = Number(process.env.AUTOFIX_MAX_DIFF_BYTES ?? DEFAULT_MAX_DIFF_BYTES);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : DEFAULT_MAX_DIFF_BYTES;
   }
 }

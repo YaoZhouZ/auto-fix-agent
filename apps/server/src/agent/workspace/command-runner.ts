@@ -4,11 +4,13 @@ import { redactSensitiveText } from '../log-redactor';
 type RunCommandOptions = {
   cwd?: string;
   timeoutMs?: number;
+  maxOutputBytes?: number;
 };
 
 type RunCommandResult = {
   stdout: string;
   stderr: string;
+  outputTruncated: boolean;
 };
 
 export function runCommand(command: string, args: string[], options: RunCommandOptions = {}) {
@@ -22,6 +24,8 @@ export function runCommand(command: string, args: string[], options: RunCommandO
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let outputTruncated = false;
+    let outputBytes = 0;
     let killTimer: NodeJS.Timeout | null = null;
     const timeout = options.timeoutMs
       ? setTimeout(() => {
@@ -32,11 +36,11 @@ export function runCommand(command: string, args: string[], options: RunCommandO
       : null;
 
     child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString();
+      appendOutput('stdout', chunk);
     });
 
     child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString();
+      appendOutput('stderr', chunk);
     });
 
     child.on('error', (error) => {
@@ -61,13 +65,47 @@ export function runCommand(command: string, args: string[], options: RunCommandO
         return;
       }
 
+      if (outputTruncated) {
+        resolve({ stdout, stderr, outputTruncated });
+        return;
+      }
+
       if (code === 0) {
-        resolve({ stdout, stderr });
+        resolve({ stdout, stderr, outputTruncated });
         return;
       }
 
       reject(new Error(redactSensitiveText(`${command} ${args.join(' ')} failed with code ${code}: ${stderr || stdout}`)));
     });
+
+    function appendOutput(target: 'stdout' | 'stderr', chunk: Buffer) {
+      if (outputTruncated) {
+        return;
+      }
+
+      const maxOutputBytes = options.maxOutputBytes;
+      if (maxOutputBytes && outputBytes + chunk.byteLength > maxOutputBytes) {
+        const remainingBytes = Math.max(0, maxOutputBytes - outputBytes);
+        const partial = remainingBytes > 0 ? chunk.subarray(0, remainingBytes).toString() : '';
+        if (target === 'stdout') {
+          stdout += partial;
+        } else {
+          stderr += partial;
+        }
+        outputBytes = maxOutputBytes;
+        outputTruncated = true;
+        child.kill('SIGTERM');
+        killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+        return;
+      }
+
+      outputBytes += chunk.byteLength;
+      if (target === 'stdout') {
+        stdout += chunk.toString();
+      } else {
+        stderr += chunk.toString();
+      }
+    }
   });
 }
 

@@ -48,11 +48,21 @@ export class ManualHandoffDeliveryService {
       }
 
       const commitSha = (await runCommand('git', ['rev-parse', 'HEAD'], { cwd: workspacePath })).stdout.trim();
+      const diffSnapshot = await this.deliveryService.collectCommitDiff(workspacePath, commitSha);
       const branchUrl = await this.deliveryService.pushBranch(workspacePath, branchName);
       const upstreamPush = await this.deliveryService.pushBranchToRepoUpstream(bug.repoUrl, branchName);
       if (upstreamPush) {
         await this.appendLog(bug.id, `修复分支已同步到项目仓库真实远端：${upstreamPush.remoteUrl}`);
       }
+      await this.cleanupPreview(bug);
+
+      await this.prisma.agentRun.update({
+        where: { id: latestRun.id },
+        data: {
+          diffText: diffSnapshot.diffText,
+          diffTooLarge: diffSnapshot.diffTooLarge,
+        },
+      });
 
       await this.prisma.bug.update({
         where: { id: bug.id },
@@ -62,6 +72,7 @@ export class ManualHandoffDeliveryService {
           commitSha,
           reviewUrl: branchUrl,
           prUrl: null,
+          previewUrl: null,
           failureReason: BugFailureReason.MANUAL_HANDOFF,
           failureDetail: 'AI 修复分支已推送，后续发布与合并由开发人员人工处理。',
           manualHandoffUserId: currentUser.id,
@@ -130,6 +141,20 @@ export class ManualHandoffDeliveryService {
     } catch (error) {
       const message = error instanceof Error ? error.message : '工作区清理失败';
       await this.appendLog(bugId, `工作区清理失败，需人工检查：${message}`);
+    }
+  }
+
+  private async cleanupPreview(bug: Bug) {
+    if (!bug.previewUrl) {
+      return;
+    }
+
+    try {
+      await this.bugArtifactCleanupService.cleanupPreview(bug);
+      await this.appendLog(bug.id, '移交人工处理后已清理测试预览产物');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '预览产物清理失败';
+      await this.appendLog(bug.id, `预览产物清理失败，需人工检查：${message}`);
     }
   }
 

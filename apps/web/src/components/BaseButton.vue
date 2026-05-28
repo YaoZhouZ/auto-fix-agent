@@ -16,33 +16,45 @@ const props = withDefaults(defineProps<{
 });
 
 const buttonClass = computed(() => [
-  'inline-flex items-center justify-center rounded-md font-medium transition-colors outline-none focus:ring-3 disabled:cursor-not-allowed disabled:opacity-60',
+  'inline-flex items-center justify-center gap-2 font-medium transition-colors outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
   props.block ? 'w-full' : '',
-  props.size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm',
+  sizeClass.value,
   variantClass.value,
 ]);
 
-const variantClass = computed(() => {
-  if (props.variant === 'primary') {
-    return 'bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-100';
-  }
-  if (props.variant === 'danger') {
-    return 'border border-red-200 bg-white text-red-700 hover:bg-red-50 focus:ring-red-100';
-  }
-  if (props.variant === 'success') {
-    return 'bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-100';
-  }
-  if (props.variant === 'warning') {
-    return 'border border-amber-200 bg-white text-amber-700 hover:bg-amber-50 focus:ring-amber-100';
-  }
-  if (props.variant === 'ghost') {
-    return 'text-slate-600 hover:bg-slate-50 focus:ring-slate-100';
-  }
+const sizeClass = computed(() => {
   if (props.variant === 'link') {
-    return 'p-0 text-brand-600 hover:text-brand-700 focus:ring-brand-100';
+    return 'h-auto p-0 text-sm';
   }
 
-  return 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:ring-slate-100';
+  if (props.size === 'sm') {
+    return 'h-8 rounded-md px-3 text-xs';
+  }
+
+  return 'h-10 rounded-lg px-4 py-2 text-sm';
+});
+
+const variantClass = computed(() => {
+  if (props.variant === 'primary') {
+    return 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-600';
+  }
+  if (props.variant === 'danger') {
+    return 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-600';
+  }
+  if (props.variant === 'success') {
+    return 'bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-600';
+  }
+  if (props.variant === 'warning') {
+    return 'bg-amber-500 text-white hover:bg-amber-600 focus:ring-amber-500';
+  }
+  if (props.variant === 'ghost') {
+    return 'bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-500';
+  }
+  if (props.variant === 'link') {
+    return 'text-blue-600 hover:text-blue-700 focus:ring-blue-600';
+  }
+
+  return 'bg-slate-100 text-slate-900 hover:bg-slate-200 focus:ring-slate-500';
 });
 </script>
 

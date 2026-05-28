@@ -330,14 +330,16 @@ ${lastFailure}
       return;
     }
 
-    await this.prisma.agentRun.update({
-      where: { id: runId },
-      data: {
-        status: AgentRunStatus.SUCCESS,
-        changedFiles: delivery.changedFiles,
-        finishedAt: new Date(),
-      },
-    });
+      await this.prisma.agentRun.update({
+        where: { id: runId },
+        data: {
+          status: AgentRunStatus.SUCCESS,
+          changedFiles: delivery.changedFiles,
+          diffText: delivery.diffText,
+          diffTooLarge: delivery.diffTooLarge,
+          finishedAt: new Date(),
+        },
+      });
     await this.prisma.bug.update({
       where: { id: bugId },
       data: {

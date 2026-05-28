@@ -24,6 +24,8 @@ export type AgentRun = {
   prompt: string;
   logs: string;
   changedFiles: unknown;
+  diffText: string | null;
+  diffTooLarge: boolean;
   errorMessage: string | null;
   startedAt: string;
   finishedAt: string | null;
