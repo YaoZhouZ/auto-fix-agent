@@ -13,7 +13,7 @@ export function useAuth() {
   const isSubmitting = ref(false);
   const errorMessage = ref('');
   const form = reactive<LoginPayload>({
-    username: 'admin',
+    username: '',
     password: '',
   });
 
@@ -40,7 +40,7 @@ export function useAuth() {
     }
   }
 
-  async function submitLogin() {
+  async function submitLogin(rememberLogin = true) {
     errorMessage.value = '';
     isSubmitting.value = true;
 
@@ -51,7 +51,7 @@ export function useAuth() {
       });
       token.value = result.token;
       currentUser.value = result.user;
-      storeAuthToken(result.token);
+      storeAuthToken(result.token, rememberLogin);
       setAuthToken(result.token);
       await router.replace('/dashboard');
     } catch (error) {

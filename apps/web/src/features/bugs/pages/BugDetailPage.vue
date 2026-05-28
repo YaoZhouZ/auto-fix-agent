@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { html as diffToHtml } from 'diff2html';
 import 'diff2html/bundles/css/diff2html.min.css';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
 import BaseSelect from '../../../components/BaseSelect.vue';
 import BreadcrumbHeader from '../../../components/BreadcrumbHeader.vue';
@@ -42,6 +42,8 @@ const selectedDiffRunId = ref<string | null>(null);
 const handoffDetail = ref('');
 const logContentRef = ref<HTMLElement | null>(null);
 const shouldFollowLogTail = ref(true);
+const isActionMenuOpen = ref(false);
+const actionMenuRef = ref<HTMLElement | null>(null);
 const message = useMessage();
 
 const assigneeOptions = computed(() => [
@@ -59,6 +61,7 @@ const qaRejectTemplates = [
   { label: '样式异常', text: '样式异常：页面布局、颜色、间距或响应式表现仍不符合预期。\n异常位置：' },
   { label: '补充复现', text: '复现步骤补充：\n1. \n2. \n实际结果：\n期望结果：' },
 ];
+const bugIdShort = computed(() => props.bug?.id.slice(0, 8) || '');
 
 const isManualIntervention = computed(() => Boolean(props.bug?.manualProcessing));
 const canStartAgent = computed(() => !isManualIntervention.value && (props.bug?.status === 'PENDING' || props.bug?.status === 'FAILED' || props.bug?.status === 'QA_REJECTED'));
@@ -139,6 +142,14 @@ const selectedDiffHtml = computed(() => {
   });
 });
 
+onMounted(() => {
+  document.addEventListener('click', handleDocumentClick);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleDocumentClick);
+});
+
 watch(
   () => props.bug,
   (bug) => {
@@ -185,6 +196,14 @@ function submitQaReject() {
 
 function personName(user: AuthUser | null | undefined) {
   return user?.displayName || user?.username || '未记录';
+}
+
+function toggleActionMenu() {
+  isActionMenuOpen.value = !isActionMenuOpen.value;
+}
+
+function closeActionMenu() {
+  isActionMenuOpen.value = false;
 }
 
 function roleLabel(role: AuthUser['role'] | undefined) {
@@ -238,17 +257,33 @@ function confirmHandoffDelivery() {
   emit('handoffDelivery');
 }
 
-async function copyBranchName() {
-  if (!props.bug?.branchName) {
+async function copyText(text: string | null | undefined, successLabel: string) {
+  if (!text) {
     return;
   }
 
   try {
-    await navigator.clipboard?.writeText(props.bug.branchName);
-    message.showMessage('已复制修复分支', 'success');
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      fallbackCopyText(text);
+    }
+    message.showMessage(`已复制${successLabel}`, 'success');
   } catch {
     message.showMessage('复制失败，请手动复制', 'error');
   }
+}
+
+function fallbackCopyText(text: string) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', 'true');
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
 }
 
 function applyQaRejectTemplate(template: string) {
@@ -352,6 +387,22 @@ function runStageSummary(run: AgentRun) {
   return lines.slice(-3).join('\n') || run.errorMessage || '暂无关键阶段摘要';
 }
 
+function runStatusClass(status: AgentRun['status']) {
+  if (status === 'SUCCESS') {
+    return 'text-emerald-300';
+  }
+
+  if (status === 'FAILED') {
+    return 'text-red-300';
+  }
+
+  if (status === 'RUNNING') {
+    return 'text-amber-300';
+  }
+
+  return 'text-slate-300';
+}
+
 function confirmDelete() {
   if (!props.bug || !window.confirm(`确认删除「${props.bug.title}」？相关 Agent 工作区也会一并清理。`)) {
     return;
@@ -386,6 +437,19 @@ function openRunLogs(run: AgentRun) {
 function openRunDiff(run: AgentRun) {
   selectedDiffRunId.value = run.id;
 }
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!isActionMenuOpen.value) {
+    return;
+  }
+
+  const target = event.target;
+  if (target instanceof Node && actionMenuRef.value?.contains(target)) {
+    return;
+  }
+
+  closeActionMenu();
+}
 </script>
 
 <template>
@@ -411,37 +475,86 @@ function openRunDiff(run: AgentRun) {
           <div class="flex min-w-0 flex-wrap items-center gap-3">
             <StatusBadge :status="bug.status" />
             <span v-if="isManualIntervention" class="rounded-full bg-amber-50 px-2.5 py-1 text-xs text-amber-700 font-medium ring-1 ring-amber-200">人工处理</span>
-            <span class="min-w-0 truncate text-xs text-slate-500">{{ bug.id }}</span>
+            <span class="group inline-flex min-w-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-500" :title="bug.id">
+              #{{ bugIdShort }}
+              <button
+                class="inline-flex h-4 w-4 items-center justify-center text-slate-400 opacity-0 transition group-hover:opacity-100 hover:text-slate-700"
+                type="button"
+                title="复制 Bug ID"
+                aria-label="复制 Bug ID"
+                @click.stop="copyText(bug.id, 'Bug ID')"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </span>
           </div>
           <h2 class="mt-3 break-words text-2xl text-slate-900 font-semibold leading-9">{{ bug.title }}</h2>
           <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
             <BaseButton v-if="canStartAgent" variant="primary" :disabled="isSubmitting" @click="emit('startAgent')">
               开始自动修复
             </BaseButton>
+            <BaseButton v-if="!canStartAgent && canResolveManually" variant="primary" :disabled="isSubmitting" @click="emit('resolve')">
+              标记解决
+            </BaseButton>
             <BaseButton v-if="canEditBug" :disabled="isSubmitting" @click="emit('navigate', `/bugs/${bug.id}/edit`)">
               编辑
             </BaseButton>
-            <BaseButton v-if="canCancelBug" :disabled="isSubmitting" @click="emit('cancel')">
+            <BaseButton v-if="canCancelBug" variant="ghost" :disabled="isSubmitting" @click="emit('cancel')">
               关闭 Bug
             </BaseButton>
-            <BaseButton v-if="canResolveManually" :disabled="isSubmitting" @click="emit('resolve')">
-              标记解决
-            </BaseButton>
-            <BaseButton v-if="canDeleteBug" variant="danger" :disabled="isSubmitting" @click="confirmDelete">
-              删除 Bug
-            </BaseButton>
+            <div v-if="canDeleteBug" ref="actionMenuRef" class="relative">
+              <button
+                class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                type="button"
+                :aria-expanded="isActionMenuOpen"
+                aria-haspopup="menu"
+                title="更多操作"
+                @click.stop="toggleActionMenu"
+              >
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
+              </button>
+              <div
+                v-if="isActionMenuOpen"
+                class="absolute right-0 top-full z-30 mt-2 w-40 rounded-xl border border-slate-200/70 bg-white p-1.5 shadow-xl shadow-slate-900/10 ring-1 ring-black/5"
+                role="menu"
+                @click.stop
+              >
+                <button
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-500 transition hover:bg-red-50/80 disabled:cursor-not-allowed disabled:opacity-50"
+                  type="button"
+                  :disabled="isSubmitting"
+                  @click="closeActionMenu(); confirmDelete()"
+                >
+                  <svg class="h-4 w-4 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 7h16" />
+                    <path d="M10 11v6" />
+                    <path d="M14 11v6" />
+                    <path d="M6 7l1 13h10l1-13" />
+                    <path d="M9 7V4h6v3" />
+                  </svg>
+                  删除 Bug
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <dl class="mt-5 grid grid-cols-3 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
-          <div class="rounded-lg bg-slate-50 p-4">
+        <dl class="mt-5 grid grid-cols-3 gap-x-6 gap-y-5 rounded-xl bg-slate-50/80 p-5 ring-1 ring-black/5 max-lg:grid-cols-2 max-sm:grid-cols-1">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">报告人</dt>
             <dd class="mt-2 flex min-w-0 items-center gap-2" :title="personName(bug.reporter)">
               <UserAvatar :user="bug.reporter" size="sm" />
               <span class="truncate text-sm text-slate-900 font-semibold">{{ personName(bug.reporter) }}</span>
             </dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="flex items-center justify-between gap-2 text-xs text-slate-500 font-medium">
               <span>经办人</span>
               <button
@@ -472,23 +585,23 @@ function openRunDiff(run: AgentRun) {
               </span>
             </dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">项目</dt>
             <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectVersion?.project?.name || bug.projectKey }}</dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">项目版本</dt>
             <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.projectVersion?.name || '未绑定版本' }}</dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">目标分支</dt>
             <dd class="mt-1 truncate text-sm text-slate-900 font-semibold">{{ bug.targetBranch }}</dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">重试次数</dt>
             <dd class="mt-1 text-sm text-slate-900 font-semibold">{{ bug.retryCount }} / {{ bug.maxRetries }}</dd>
           </div>
-          <div class="rounded-lg bg-slate-50 p-4">
+          <div>
             <dt class="text-xs text-slate-500 font-medium">创建时间</dt>
             <dd class="mt-1 whitespace-nowrap text-sm text-slate-900 font-semibold">{{ formatDateTime(bug.createdAt) }}</dd>
           </div>
@@ -511,16 +624,16 @@ function openRunDiff(run: AgentRun) {
           </div>
         </section>
 
-        <div class="mt-6 grid gap-5">
-          <section class="min-w-0 rounded-lg border border-slate-200 p-5">
+        <div class="mt-6 grid gap-6">
+          <section class="min-w-0">
             <h3 class="text-base text-slate-900 font-semibold">缺陷描述</h3>
-            <p class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600 leading-6">{{ bug.description }}</p>
+            <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600 leading-7">{{ bug.description }}</p>
           </section>
-          <section class="min-w-0 rounded-lg border border-slate-200 p-5">
+          <section class="min-w-0 border-t border-slate-100 pt-5">
             <h3 class="text-base text-slate-900 font-semibold">复现步骤</h3>
-            <p class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600 leading-6">{{ bug.reproduceSteps }}</p>
+            <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600 leading-7">{{ bug.reproduceSteps }}</p>
           </section>
-          <section v-if="bug.attachments?.length" class="min-w-0 rounded-lg border border-slate-200 p-5">
+          <section v-if="bug.attachments?.length" class="min-w-0 rounded-xl bg-slate-50/80 p-5 ring-1 ring-black/5">
             <div class="flex items-center justify-between gap-3">
               <h3 class="text-base text-slate-900 font-semibold">问题附件</h3>
               <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500">{{ bug.attachments.length }} 个文件</span>
@@ -544,13 +657,13 @@ function openRunDiff(run: AgentRun) {
             <p class="mt-3 text-xs text-slate-500">Agent Prompt 会携带服务器本地路径，便于 AI 读取截图、日志或录屏附件。</p>
           </section>
           <div class="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
-            <section class="min-w-0 rounded-lg border border-slate-200 p-5">
+            <section class="min-w-0 border-t border-slate-100 pt-5">
               <h3 class="text-base text-slate-900 font-semibold">期望结果</h3>
-              <p class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600 leading-6">{{ bug.expectedResult }}</p>
+              <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600 leading-7">{{ bug.expectedResult }}</p>
             </section>
-            <section class="min-w-0 rounded-lg border border-slate-200 p-5">
+            <section class="min-w-0 border-t border-slate-100 pt-5">
               <h3 class="text-base text-slate-900 font-semibold">实际结果</h3>
-              <p class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600 leading-6">{{ bug.actualResult }}</p>
+              <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600 leading-7">{{ bug.actualResult }}</p>
             </section>
           </div>
         </div>
@@ -580,7 +693,7 @@ function openRunDiff(run: AgentRun) {
                   class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent text-slate-500 transition hover:bg-slate-100 hover:text-brand-600"
                   title="复制修复分支"
                   aria-label="复制修复分支"
-                  @click="copyBranchName"
+                  @click="copyText(bug.branchName, '修复分支')"
                 >
                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="2" />
@@ -591,7 +704,22 @@ function openRunDiff(run: AgentRun) {
             </div>
             <div>
               <dt class="text-xs text-slate-500 font-medium">提交 SHA</dt>
-              <dd class="mt-1 max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-slate-700" :title="bug.commitSha || ''">{{ bug.commitSha || '暂无' }}</dd>
+              <dd class="mt-2 flex min-w-0 items-center gap-2">
+                <span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-slate-700" :title="bug.commitSha || ''">{{ bug.commitSha || '暂无' }}</span>
+                <button
+                  v-if="bug.commitSha"
+                  type="button"
+                  class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent text-slate-500 transition hover:bg-slate-100 hover:text-brand-600"
+                  title="复制提交 SHA"
+                  aria-label="复制提交 SHA"
+                  @click="copyText(bug.commitSha, '提交 SHA')"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </dd>
             </div>
             <div v-if="isManualIntervention">
               <dt class="text-xs text-slate-500 font-medium">操作人</dt>
@@ -619,10 +747,21 @@ function openRunDiff(run: AgentRun) {
           </dl>
         </section>
 
-        <section v-if="isManualIntervention" class="min-w-0 rounded-lg border border-amber-100 bg-amber-50/50 p-5">
-          <h3 class="text-base text-amber-900 font-semibold">已移交人工处理</h3>
-          <p class="mt-3 text-sm text-amber-800 leading-6">修复分支已推送，后续发布、合并由开发人员人工处理；测试验收通过只会关闭 Bug。</p>
-          <p v-if="bug.failureDetail" class="mt-3 whitespace-pre-wrap break-words rounded-md bg-white px-3 py-2 text-sm text-amber-800 leading-6">{{ bug.failureDetail }}</p>
+        <section v-if="isManualIntervention" class="min-w-0 rounded-lg border border-amber-100 bg-amber-50/60 p-4">
+          <div class="flex items-start gap-3">
+            <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 9v4" />
+                <path d="M12 17h.01" />
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+              </svg>
+            </span>
+            <div class="min-w-0">
+              <h3 class="text-sm text-amber-900 font-semibold">人工接管</h3>
+              <p class="mt-1 text-sm text-amber-800 leading-6">修复分支已推送，后续发布/合并由研发处理；测试验收通过只关闭 Bug。</p>
+              <p v-if="bug.failureDetail" class="mt-2 whitespace-pre-wrap break-words text-sm text-amber-800/90 leading-6">{{ bug.failureDetail }}</p>
+            </div>
+          </div>
         </section>
 
         <section v-if="!isManualIntervention && (bug.status === 'FAILED' || bug.failureReason)" class="min-w-0 rounded-lg border border-red-100 bg-red-50/40 p-5">
@@ -726,39 +865,56 @@ function openRunDiff(run: AgentRun) {
 
         <section class="min-w-0 rounded-lg border border-slate-200 p-5">
           <h3 class="text-base text-slate-900 font-semibold">项目上下文</h3>
-          <dl class="mt-4 grid gap-4">
-            <div>
-              <dt class="text-xs text-slate-500 font-medium">仓库</dt>
-              <dd class="mt-1 max-h-20 overflow-auto break-all text-sm text-slate-700">{{ bug.repoUrl }}</dd>
+          <dl class="mt-4 grid gap-3">
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3">
+              <dt class="pt-1 text-xs text-slate-500 font-medium">仓库</dt>
+              <dd class="flex min-w-0 items-start gap-2">
+                <span class="min-w-0 flex-1 break-all font-mono text-xs text-slate-700 leading-5">{{ bug.repoUrl }}</span>
+                <button
+                  type="button"
+                  class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-transparent text-slate-500 transition hover:bg-slate-100 hover:text-brand-600"
+                  title="复制仓库路径"
+                  aria-label="复制仓库路径"
+                  @click="copyText(bug.repoUrl, '仓库路径')"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </dd>
             </div>
-            <div>
-              <dt class="text-xs text-slate-500 font-medium">环境</dt>
-              <dd class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{{ bug.environment }}</dd>
+            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3">
+              <dt class="pt-1 text-xs text-slate-500 font-medium">环境</dt>
+              <dd class="whitespace-pre-wrap break-words text-sm text-slate-700 leading-6">{{ bug.environment }}</dd>
             </div>
           </dl>
         </section>
 
-        <section class="min-w-0 rounded-lg border border-slate-200 p-5">
-          <h3 class="text-base text-slate-900 font-semibold">Agent 执行记录</h3>
-          <div v-if="!bug.runs?.length" class="mt-3 text-sm text-slate-500">暂无执行记录。</div>
+        <section class="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-5 shadow-lg shadow-slate-900/10">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base text-white font-semibold">Agent 执行记录</h3>
+            <span class="rounded-full bg-slate-800 px-2.5 py-1 font-mono text-[11px] text-slate-400">{{ bug.runs?.length || 0 }} runs</span>
+          </div>
+          <div v-if="!bug.runs?.length" class="mt-3 text-sm text-slate-400">暂无执行记录。</div>
           <div v-else class="mt-4 grid min-w-0 gap-3">
             <div
               v-for="run in bug.runs"
               :key="run.id"
-              class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-4 text-left hover:border-brand-200 hover:bg-brand-50/40"
+              class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/80 p-4 text-left font-mono transition hover:border-slate-700 hover:bg-slate-900"
               role="button"
               tabindex="0"
               @click="openRunLogs(run)"
               @keydown.enter="openRunLogs(run)"
             >
               <div class="flex items-center justify-between gap-3">
-                <span class="text-sm text-slate-900 font-medium">{{ run.status }}</span>
+                <span class="text-xs font-semibold tracking-wide" :class="runStatusClass(run.status)">● {{ run.status }}</span>
                 <span class="whitespace-nowrap text-xs text-slate-500">{{ formatDateTime(run.startedAt) }}</span>
               </div>
-              <p v-if="run.errorMessage" class="mt-2 line-clamp-2 break-words text-xs text-red-600">{{ run.errorMessage }}</p>
-              <p class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-500">{{ runStageSummary(run) }}</p>
+              <p v-if="run.errorMessage" class="mt-2 line-clamp-2 break-words text-xs text-red-300">{{ run.errorMessage }}</p>
+              <p class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-400 leading-5">{{ runStageSummary(run) }}</p>
               <div class="mt-3 flex flex-wrap items-center gap-2">
-                <span class="text-xs text-brand-600">点击查看完整执行日志</span>
+                <span class="text-xs text-brand-300">点击查看完整执行日志</span>
                 <BaseButton
                   v-if="run.diffText"
                   size="sm"
