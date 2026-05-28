@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import BaseButton from '../../../components/BaseButton.vue';
 import BaseModal from '../../../components/BaseModal.vue';
 import BaseSelect from '../../../components/BaseSelect.vue';
@@ -29,6 +29,7 @@ const emit = defineEmits<{
 }>();
 
 const isAdvancedOpen = ref(false);
+const isEnvironmentEditing = ref(false);
 const canUseAdvanced = computed(() => props.currentUser?.role === 'ADMIN');
 const canSelectAssignee = computed(() => props.canManageAssignee !== false);
 
@@ -66,6 +67,9 @@ const isPreviewOpen = computed({
 const imagePreviewUrls = new Map<File, string>();
 const selectedAttachmentSize = computed(() => (props.form.attachments || []).reduce((total, file) => total + file.size, 0));
 const remainingAttachmentCount = computed(() => Math.max(maxAttachmentCount - (props.form.attachments?.length || 0), 0));
+
+const inputClass = 'h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-100';
+const textareaClass = 'min-h-20 resize-none overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-100';
 
 function handleAttachmentChange(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -162,6 +166,18 @@ function formatFileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+async function startEnvironmentEdit() {
+  isEnvironmentEditing.value = true;
+  await nextTick();
+  document.getElementById('bug-env')?.focus();
+}
+
+function autoResizeTextarea(event: Event) {
+  const textarea = event.target as HTMLTextAreaElement;
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
 function roleLabel(role: AuthUser['role']) {
   if (role === 'ADMIN') {
     return '管理员';
@@ -186,7 +202,7 @@ function handleVersionChange(versionId: string) {
   <form class="grid gap-6 p-6" @submit.prevent="emit('submit')">
     <section class="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
       <div class="mb-4 flex items-center gap-3">
-        <span class="h-7 w-7 flex items-center justify-center rounded-full bg-brand-600 text-sm text-white font-semibold">1</span>
+        <span class="h-7 w-7 flex items-center justify-center rounded-full bg-brand-100 text-sm text-brand-700 font-semibold">1</span>
         <div>
           <h3 class="text-base text-slate-900 font-semibold">选择项目与版本</h3>
           <p class="text-sm text-slate-500">系统会自动带出仓库、目标分支和默认环境。</p>
@@ -198,24 +214,26 @@ function handleVersionChange(versionId: string) {
           <label class="text-sm text-slate-700 font-medium" for="bug-project">所属项目</label>
           <BaseSelect
             v-if="projects.length"
+            class="h-11 rounded-lg border border-slate-200 bg-white px-1 hover:border-slate-300 hover:bg-white focus-within:bg-white"
             :model-value="form.projectKey"
             :options="projectOptions"
             placeholder="请选择项目"
             @change="handleProjectChange"
           />
-          <input v-else id="bug-project" v-model.trim="form.projectKey" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="项目标识" />
+          <input v-else id="bug-project" v-model.trim="form.projectKey" :class="inputClass" required placeholder="项目标识" />
         </div>
 
         <div class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-version">项目版本</label>
           <BaseSelect
             v-if="projectVersions.length"
+            class="h-11 rounded-lg border border-slate-200 bg-white px-1 hover:border-slate-300 hover:bg-white focus-within:bg-white"
             :model-value="form.projectVersionId"
             :options="versionOptions"
             placeholder="请选择版本"
             @change="handleVersionChange"
           />
-          <input v-else id="bug-version" class="rounded-md border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value="该项目暂无可用版本，请先在项目详情中创建版本" />
+          <input v-else id="bug-version" class="h-11 rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-500" disabled value="该项目暂无可用版本，请先在项目详情中创建版本" />
         </div>
 
         <div v-if="canSelectAssignee" class="grid gap-2">
@@ -235,7 +253,7 @@ function handleVersionChange(versionId: string) {
             <UserAvatar :user="selectedAssignee" size="sm" />
             <BaseSelect
               v-model="form.assigneeId"
-              class="min-w-34 flex-1"
+              class="h-10 min-w-34 flex-1 rounded-lg border border-slate-200 bg-white px-1 hover:border-slate-300 hover:bg-white focus-within:bg-white"
               size="sm"
               :options="assigneeOptions"
             />
@@ -246,9 +264,12 @@ function handleVersionChange(versionId: string) {
 
     <section class="rounded-xl border border-slate-200 p-5">
       <div class="mb-4 flex items-center gap-3">
-        <span class="h-7 w-7 flex items-center justify-center rounded-full bg-brand-600 text-sm text-white font-semibold">2</span>
+        <span class="h-7 w-7 flex items-center justify-center rounded-full bg-brand-100 text-sm text-brand-700 font-semibold">2</span>
         <div>
-          <h3 class="text-base text-slate-900 font-semibold">填写缺陷内容</h3>
+          <h3 class="flex items-center gap-2 text-base text-slate-900 font-semibold">
+            <span>填写缺陷内容</span>
+            <span class="rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700 ring-1 ring-brand-100">✨ AI Prompt</span>
+          </h3>
           <p class="text-sm text-slate-500">按测试反馈习惯描述现象，Agent 会基于结构化信息生成修复 Prompt。</p>
         </div>
       </div>
@@ -256,33 +277,64 @@ function handleVersionChange(versionId: string) {
       <div class="grid gap-5">
         <div class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-title">标题</label>
-          <input id="bug-title" v-model.trim="form.title" class="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="例如：登录按钮点击后无响应" />
+          <input id="bug-title" v-model.trim="form.title" :class="inputClass" required placeholder="例如：登录按钮点击后无响应" />
         </div>
 
         <div class="grid gap-2">
-          <label class="text-sm text-slate-700 font-medium" for="bug-description">缺陷描述</label>
-          <textarea id="bug-description" v-model.trim="form.description" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="用一句话说明问题现象、影响范围和出现位置。" />
+          <div class="flex items-center justify-between gap-3">
+            <label class="text-sm text-slate-700 font-medium" for="bug-description">缺陷描述</label>
+            <span class="text-xs text-slate-400">建议说明影响范围和出现位置</span>
+          </div>
+          <textarea id="bug-description" v-model.trim="form.description" :class="textareaClass" rows="2" required placeholder="例如：进入订单详情后点击导出按钮无响应，控制台出现 500 错误，影响运营导出数据。" @input="autoResizeTextarea" />
         </div>
 
         <div class="grid gap-2">
-          <label class="text-sm text-slate-700 font-medium" for="bug-steps">复现步骤</label>
-          <textarea id="bug-steps" v-model.trim="form.reproduceSteps" class="min-h-44 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="建议包含：操作路径、输入数据、实际结果、期望结果、环境信息。" />
+          <div class="flex items-center justify-between gap-3">
+            <label class="text-sm text-slate-700 font-medium" for="bug-steps">复现步骤</label>
+            <span class="text-xs text-slate-400">越结构化，Agent 越容易定位</span>
+          </div>
+          <textarea id="bug-steps" v-model.trim="form.reproduceSteps" :class="textareaClass" rows="3" required placeholder="1. 打开订单详情页&#10;2. 点击右上角导出按钮&#10;3. 观察页面反馈和控制台报错" @input="autoResizeTextarea" />
         </div>
 
         <div class="grid grid-cols-2 gap-4 max-md:grid-cols-1">
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="bug-actual">实际结果</label>
-            <textarea id="bug-actual" v-model.trim="form.actualResult" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="当前看到的错误、异常或不符合预期的表现。" />
+            <textarea id="bug-actual" v-model.trim="form.actualResult" :class="textareaClass" rows="2" required placeholder="当前看到的错误、异常或不符合预期的表现。" @input="autoResizeTextarea" />
           </div>
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="bug-expected">期望结果</label>
-            <textarea id="bug-expected" v-model.trim="form.expectedResult" class="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="正确情况下应该展示或执行的结果。" />
+            <textarea id="bug-expected" v-model.trim="form.expectedResult" :class="textareaClass" rows="2" required placeholder="正确情况下应该展示或执行的结果。" @input="autoResizeTextarea" />
           </div>
         </div>
 
         <div class="grid gap-2">
-          <label class="text-sm text-slate-700 font-medium" for="bug-env">环境信息</label>
-          <textarea id="bug-env" v-model.trim="form.environment" class="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" required placeholder="选择项目后会自动带出默认环境，也可以补充浏览器、系统、测试地址等。" />
+          <div class="flex items-center justify-between gap-3">
+            <label class="text-sm text-slate-700 font-medium" for="bug-env">环境信息</label>
+            <button
+              class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-brand-600 transition hover:bg-brand-50"
+              type="button"
+              @click="startEnvironmentEdit"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              编辑
+            </button>
+          </div>
+          <textarea
+            v-if="isEnvironmentEditing"
+            id="bug-env"
+            v-model.trim="form.environment"
+            :class="textareaClass"
+            rows="3"
+            required
+            placeholder="选择项目后会自动带出默认环境，也可以补充浏览器、系统、测试地址等。"
+            @input="autoResizeTextarea"
+          />
+          <div v-else class="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700 ring-1 ring-black/5">
+            <p class="whitespace-pre-wrap break-words leading-6">{{ form.environment || '暂无环境信息，点击右侧编辑补充。' }}</p>
+          </div>
         </div>
 
         <div class="grid gap-3">
@@ -315,7 +367,7 @@ function handleVersionChange(versionId: string) {
                 <span class="mt-1 block text-xs text-slate-500">支持截图、日志、录屏等材料；再次选择会自动累加。</span>
               </span>
             </span>
-            <span class="shrink-0 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white font-medium transition group-hover:bg-brand-600">
+            <span class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 font-medium shadow-sm transition group-hover:border-brand-200 group-hover:text-brand-700">
               选择文件
             </span>
           </button>
@@ -381,23 +433,29 @@ function handleVersionChange(versionId: string) {
         <div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
           <div class="grid gap-2">
             <label class="text-sm text-slate-700 font-medium" for="bug-retries">最大重试</label>
-            <input id="bug-retries" v-model.number="form.maxRetries" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" type="number" min="1" max="10" required />
+            <input id="bug-retries" v-model.number="form.maxRetries" :class="inputClass" type="number" min="1" max="10" required />
           </div>
         </div>
         <div class="grid gap-2">
           <label class="text-sm text-slate-700 font-medium" for="bug-repo">目标仓库</label>
-          <input id="bug-repo" v-model.trim="form.repoUrl" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100" placeholder="默认使用项目仓库" />
+          <input id="bug-repo" v-model.trim="form.repoUrl" :class="inputClass" placeholder="默认使用项目仓库" />
         </div>
       </div>
     </section>
 
-    <div class="flex justify-end gap-3 border-t border-slate-200 pt-5">
+    <div class="sticky bottom-0 z-20 -mx-6 -mb-6 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/88 px-6 py-4 backdrop-blur">
+      <p class="hidden text-sm text-slate-500 sm:block">
+        提交后会进入待处理状态，可在详情页启动 Agent 自动修复。
+      </p>
+      <div class="flex justify-end gap-3">
       <BaseButton @click="emit('reset')">
         {{ resetLabel || '重置' }}
       </BaseButton>
       <BaseButton type="submit" variant="primary" :disabled="isSubmitting">
+        <span aria-hidden="true">✨</span>
         {{ isSubmitting ? submittingLabel : submitLabel }}
       </BaseButton>
+      </div>
     </div>
   </form>
 </template>

@@ -18,15 +18,15 @@ const rememberLogin = ref(true);
 </script>
 
 <template>
-  <div class="relative h-screen overflow-y-auto bg-slate-100 px-6 py-10 text-slate-900">
+  <div class="relative h-screen overflow-hidden bg-slate-100 px-6 py-6 text-slate-900">
     <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(15,23,42,0.08)_1px,transparent_0)] opacity-40 [background-size:26px_26px]" />
     <div class="pointer-events-none absolute -left-28 top-12 h-72 w-72 rounded-full bg-brand-300/30 blur-3xl" />
     <div class="pointer-events-none absolute -right-24 bottom-8 h-80 w-80 rounded-full bg-blue-500/15 blur-3xl" />
     <div class="pointer-events-none absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 blur-3xl" />
 
-    <div class="relative z-10 min-h-[calc(100vh-5rem)] flex items-center justify-center">
-      <section class="w-full max-w-md rounded-3xl border border-white/80 bg-white/95 p-8 shadow-[0_30px_80px_rgba(15,23,42,0.12)] ring-1 ring-black/5 backdrop-blur">
-        <div class="mb-9 text-center">
+    <div class="relative z-10 h-full flex items-center justify-center">
+      <section class="w-full max-w-md rounded-3xl border border-white/80 bg-white/95 p-7 shadow-[0_30px_80px_rgba(15,23,42,0.12)] ring-1 ring-black/5 backdrop-blur">
+        <div class="mb-7 text-center">
           <div class="mx-auto mb-5 h-14 w-14 flex items-center justify-center rounded-2xl bg-brand-600 text-base text-white font-bold shadow-lg shadow-brand-500/30 ring-1 ring-brand-400/30">
             AF
           </div>
@@ -50,9 +50,9 @@ const rememberLogin = ref(true);
             <span class="relative block">
               <input
                 v-model="form.password"
-                class="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-100"
+                class="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-100 [&::-ms-clear]:hidden [&::-ms-reveal]:hidden"
                 :type="isPasswordVisible ? 'text' : 'password'"
-                autocomplete="current-password"
+                autocomplete="new-password"
                 placeholder="请输入密码"
               />
               <button
